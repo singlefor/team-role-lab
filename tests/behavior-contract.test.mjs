@@ -144,7 +144,14 @@ if (!appExists) {
 
   test("B3 运行时代码不存在远程资源标签与网络 API", () => {
     const html = readFileSync(join(root, "index.html"), "utf8");
-    const jsFiles = ["js/app.js", "js/export.js", "js/scoring.js", "js/storage.js", "js/roles.js"];
+    const jsFiles = [
+      "js/app.js",
+      "js/export.js",
+      "js/navigation.js",
+      "js/scoring.js",
+      "js/storage.js",
+      "js/roles.js",
+    ];
     const css = readFileSync(join(root, "css/styles.css"), "utf8");
     assert.doesNotMatch(html, /<script[^>]+src=["']https?:/i);
     assert.doesNotMatch(

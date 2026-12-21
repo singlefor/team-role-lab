@@ -1,6 +1,7 @@
 // 页面状态、交互编排与无障碍焦点；所有评分和导出都在浏览器本地完成。
 import { ITEMS, LIKERT_LABELS, ROLE_BY_ID, ROLES } from "./roles.js";
 import { findFirstInvalidItemId, scoreAssessment, validateAnswers } from "./scoring.js";
+import { planAnswerAdvance } from "./navigation.js";
 import {
   clearAssessment,
   createNewAssessment,
@@ -51,6 +52,7 @@ const dom = {
   formError: byId("form-error"),
   questionLegend: byId("question-legend"),
   answerOptions: byId("answer-options"),
+  advanceFeedback: byId("advance-feedback"),
   prevQuestion: byId("prev-question"),
   nextQuestion: byId("next-question"),
   submitPrimary: byId("submit-assessment-primary"),
@@ -85,6 +87,8 @@ let storageIssue = initial.issue;
 let memoryOnly = initial.issue === "storage-unavailable";
 let currentView = "intro";
 let latestResult = null;
+let pendingAdvanceTimer = null;
+let pendingAdvanceToken = 0;
 
 if (draft?.status === "complete" && !validateAnswers(draft.answers).valid) {
   draft = null;
@@ -219,6 +223,7 @@ function renderIntroState() {
 
 function showView(view, options = {}) {
   const { historyMode = "push", focus = true } = options;
+  cancelPendingAdvance();
   let targetView = view;
   if (targetView === "assessment" && !draft) targetView = "intro";
   if (targetView === "results" && !isResultReady()) targetView = "intro";
@@ -315,6 +320,77 @@ function updateAutosaveStatus(saved = !memoryOnly) {
   }
 }
 
+function clearAdvanceFeedback() {
+  dom.advanceFeedback.hidden = true;
+  dom.advanceFeedback.textContent = "";
+  dom.answerOptions.classList.remove("is-advancing");
+  dom.submitPrimary.classList.remove("submit-ready");
+}
+
+function cancelPendingAdvance() {
+  pendingAdvanceToken += 1;
+  if (pendingAdvanceTimer !== null) {
+    window.clearTimeout(pendingAdvanceTimer);
+    pendingAdvanceTimer = null;
+  }
+  clearAdvanceFeedback();
+}
+
+function showCompletionPrompt(saved) {
+  const validation = validateAnswers(draft.answers);
+  let message;
+  if (validation.valid) {
+    message = saved
+      ? `全部 ${ITEMS.length} 题已答完，可以提交测评。`
+      : `全部 ${ITEMS.length} 题已答完，可以提交测评；本次仅保留在当前页面。`;
+  } else {
+    const invalidCount = new Set([
+      ...validation.missingIds,
+      ...validation.invalidIds,
+      ...validation.unknownIds,
+    ]).size;
+    message = `最后一题已记录。还有 ${invalidCount} 道题未答，可直接提交定位并补答。`;
+    if (!saved) message += " 本次仅保留在当前页面。";
+  }
+  dom.advanceFeedback.hidden = false;
+  dom.advanceFeedback.textContent = message;
+  dom.submitPrimary.classList.add("submit-ready");
+  announce(message);
+}
+
+function scheduleAutoAdvance(completedIndex, saved) {
+  cancelPendingAdvance();
+  const plan = planAnswerAdvance({
+    currentIndex: completedIndex,
+    totalItems: ITEMS.length,
+    reducedMotion: prefersReducedMotion(),
+  });
+  if (plan.action === "stay") {
+    showCompletionPrompt(saved);
+    return;
+  }
+
+  const token = pendingAdvanceToken;
+  dom.answerOptions.classList.add("is-advancing");
+  dom.advanceFeedback.hidden = false;
+  dom.advanceFeedback.textContent = saved
+    ? "已记录，即将进入下一题…"
+    : "仅保留在当前页面，即将进入下一题…";
+  pendingAdvanceTimer = window.setTimeout(() => {
+    if (
+      token !== pendingAdvanceToken
+      || currentView !== "assessment"
+      || !draft
+      || draft.currentIndex !== completedIndex
+    ) {
+      return;
+    }
+    pendingAdvanceTimer = null;
+    moveToQuestion(plan.targetIndex, { focus: true });
+    announce(`已自动进入第 ${draft.currentIndex + 1} 题，共 ${ITEMS.length} 题。`);
+  }, plan.delayMs);
+}
+
 function renderQuestion(options = {}) {
   const { focus = false } = options;
   if (!draft) return;
@@ -344,6 +420,7 @@ function renderQuestion(options = {}) {
     : "下一题";
   dom.formError.hidden = true;
   dom.formError.textContent = "";
+  clearAdvanceFeedback();
   updateProgressAndNav();
   updateAutosaveStatus();
 
@@ -356,6 +433,7 @@ function renderQuestion(options = {}) {
 
 function moveToQuestion(index, options = {}) {
   if (!draft) return;
+  cancelPendingAdvance();
   const bounded = Math.max(0, Math.min(ITEMS.length - 1, index));
   draft.currentIndex = bounded;
   draft.updatedAt = nowIso();
@@ -417,11 +495,7 @@ function handleAnswerChange(event) {
   dom.formError.textContent = "";
   updateProgressAndNav();
   updateAutosaveStatus(saved);
-  announce(
-    saved
-      ? `已选择：${LIKERT_LABELS[value]}。草稿已自动保存。`
-      : `已选择：${LIKERT_LABELS[value]}。本地存储不可用，仅保留在当前页面。`,
-  );
+  scheduleAutoAdvance(draft.currentIndex, saved);
 }
 
 function handleNextQuestion() {
@@ -441,6 +515,7 @@ function handlePreviousQuestion() {
 }
 
 function submitAssessment() {
+  cancelPendingAdvance();
   if (!draft) {
     showView("intro", { focus: true });
     return;
