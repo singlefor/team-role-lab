@@ -1,6 +1,6 @@
 # 团队角色实验室 v2.1 规格：答题页安全留白与自动验收补强
 
-- 状态：实现中（2026-12-22）
+- 状态：已实现并部署（2026-12-22 线上验证通过）
 - 日期：2026-12-22
 - 替代关系：本规格补充 `2026-12-21-team-role-lab-v2-spec.md` 第 6 节响应式与一屏要求，并替代 `docs/planning/behavior-contract-v2.md` 的验收边界；v2 规格与 v2 契约保留为历史基线。
 - 适用仓库：`singlefor/team-role-lab`
@@ -59,3 +59,13 @@
 - `E2E_URL=https://singlefor.github.io/team-role-lab/ node tests/e2e.mjs`
 - `node "$HOME/.codex/skill-share/scripts/code_simplicity_gate.mjs" --stage test --changed --require-behavior-preservation`
 - 回滚：`git revert` 本次布局修复提交即可回到 v2 线上版本；静态页面无服务端数据与账号状态，回滚不改动用户本机 localStorage。
+
+## 6. 验证记录（2026-12-22）
+
+- 行为保全基线：`ffe76bd`（新增本规格与 `behavior-contract-v3.md`，`.code-simplicity.json` 指向 v3）；运行时代码修复提交：`a16cee5bb1f2225178986207e0dc936305f3b675`（`css/styles.css` 安全留白、`js/app.js` 同步聚焦、`tests/e2e.mjs` 安全区断言、README/证据）。
+- 单元与契约：`node --test tests/*.test.mjs` → 33 pass / 0 fail；`code_simplicity_gate.mjs --stage test --changed --require-behavior-preservation` → PASS。
+- 本地 E2E（`E2E_SCREENSHOT_DIR=/tmp/trl-e2e-shots node tests/e2e.mjs`）→ exit 0（30.6s）：5 组桌面视口 × 30 题 + 最后一题提示全部通过；每组 62 次焦点环检查；1440×705 左右留白 90px、1440×900 为 90px、1366×768 为 53px、1280×720 为 28px、1280×650 为 28px；全部容器左右留白对称差 0px，关键元素最小安全边距 28px，选项最小高度 58px，按钮最小高度 44px。
+- 线上部署：`git push origin HEAD:main` 后 GitHub Pages 构建 `status=built`、`commit=a16cee5bb1f2225178986207e0dc936305f3b675`、构建耗时 30.7s；`curl -sI https://singlefor.github.io/team-role-lab/` → `HTTP/2 200`。
+- 线上 E2E（`E2E_URL=https://singlefor.github.io/team-role-lab/ node tests/e2e.mjs`）→ exit 0（45.5s）：自动跳题普通模式 307.7ms、减少动态效果 85.1ms，第 121ms 反馈采样仍停在第 1 题且“已记录，即将进入下一题…”可见；5 组视口 `minViewGutter=90/90/53/28/28`、`maxGutterSymmetryDiff=0`、`minElementSafeEdge=28`、`focusRingsChecked=62`、`maxScrollHeight=innerHeight`（705/900/768/720/650）；375×812 移动端 `scrollWidth=375`、结果页/介绍页/答题页自然滚动可达；外部请求 0、运行时/日志错误 0；PNG 282629 字节、JSON v2 有效。
+- 截图证据：[docs/evidence/2026-12-22-assessment-gutter/](../../evidence/2026-12-22-assessment-gutter/README.md) 包含修复前后 1440×705/1440×900/1366×768/1280×720、1280×650、移动端、焦点环与线上截图；已逐张肉眼复核，无贴边、无裁切、无遮挡。
+- 残留：E2E 仍只覆盖 Chrome 桌面与 375px 模拟视口；未做真实读屏软件与多浏览器视觉矩阵；安全留白常量（20px）与对称容差（2px）按本项目视觉语言设定，其他项目可调整但不可省略检查。

@@ -44,7 +44,17 @@
 - `node --test tests/*.test.mjs` → 33 pass / 0 fail（2026-12-22 本地运行）。
 - `E2E_SCREENSHOT_DIR=/tmp/trl-e2e-shots node tests/e2e.mjs` → exit 0，耗时约 30.6s；5 组桌面视口全部通过；自动跳题普通模式 303ms、减少动态效果 83.1ms；每组视口检查 62 次焦点环；新增安全区/gutter 断言并保留 no-scroll、hit test、44px、移动端自然滚动断言。
 - `node "$HOME/.codex/skill-share/scripts/code_simplicity_gate.mjs" --stage test --changed --require-behavior-preservation` → PASS。
-- 线上验证与 Pages 构建状态以规格第 10 节/提交说明为准；截图可由 `E2E_SCREENSHOT_DIR=docs/evidence/2026-12-22-assessment-gutter node tests/e2e.mjs` 重新生成。
+- 线上验证与 Pages 构建状态以规格第 6 节/提交说明为准；截图可由 `E2E_SCREENSHOT_DIR=docs/evidence/2026-12-22-assessment-gutter node tests/e2e.mjs` 重新生成。
+
+## 线上验证（2026-12-22）
+
+- 部署提交：`a16cee5bb1f2225178986207e0dc936305f3b675`；GitHub Pages 最新构建：`status=built`、`commit=a16cee5...`、耗时 30.7s；`curl -sI https://singlefor.github.io/team-role-lab/` → `HTTP/2 200`。
+- `E2E_URL=https://singlefor.github.io/team-role-lab/ E2E_SCREENSHOT_DIR=/tmp/trl-online-shots node tests/e2e.mjs` → exit 0（45.5s）。
+- 线上 5 组桌面视口（1440×705/1440×900/1366×768/1280×720/1280×650）：`minViewGutter=90/90/53/28/28`、`maxGutterSymmetryDiff=0`、`minElementSafeEdge=28`、`focusRingsChecked=62/组`、`maxScrollHeight` 分别为 705/900/768/720/650（等于 innerHeight）、选项最小高度 58px、按钮最小高度 44px。
+- 线上自动跳题：普通模式 307.7ms、reduced-motion 85.1ms；第 121ms 反馈采样仍在第 1 题且提示可见；最后一题不自动提交。
+- 线上移动端：375×812 结果页 `scrollWidth=375`、pageHeight 7575 / intro 5610 / assessment 1752，均自然纵向滚动且页脚可达；未出现横向溢出。
+- 线上网络与错误：外部请求 0、运行时错误 0、日志错误 0；PNG 282629 字节，JSON `team-role-lab-result/v2` 有效。
+- 线上截图：[online-assessment-1440x705.png](online-assessment-1440x705.png)、[online-assessment-1440x705-focus.png](online-assessment-1440x705-focus.png)，与本地修复后截图一致：左右 90px 留白、选中态焦点环完整、最后一题提示与按钮均在视口内。
 
 ## 相关 Skill 回填
 
