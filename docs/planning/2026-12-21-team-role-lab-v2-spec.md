@@ -1,6 +1,6 @@
 # 团队角色实验室 v2 规格：中性五维协作风格画像
 
-- 状态：规格与行为契约已冻结，源码实现与部署验证中
+- 状态：已实现并部署（2026-12-22 线上验证通过）
 - 日期：2026-12-21
 - 替代关系：本规格替代 `2026-12-21-team-role-lab-spec.md` 中关于 Belbin 九角色、45 题与 Top 3 角色卡片的产品模型；原规格保留为 v1 历史记录，其中自动跳题与一屏布局要求继续由本规格吸收。
 - 适用仓库：`singlefor/team-role-lab`
@@ -100,4 +100,18 @@
 - 部署后等待 Pages 构建完成，核验首页标题/新题库/新结果页/自动跳题/一屏布局均已在线上生效，并记录 commit、测试结果与线上证据。
 - 回滚：回退到 v1 线上提交 `f07f698` 或 `1d23d28` 并重新推送 `main`，或通过 GitHub REST API/仓库设置停止 Pages。回滚不影响用户本机已下载文件，但会改变本地键版本；旧 v2 数据在 v1 页面不会被读取，不涉及服务端数据。
 - 最坏影响：静态页面短时不可用或沿用旧版页面；无账户、密钥或服务端用户数据。
+
+## 10. 验证记录（2026-12-22）
+
+- 首个 v2 线上部署提交：`125a23692ac69ff24a2f565bcf345e13eba6459d`（`main`，其后仅文档/规格记录提交，不改变运行时资源）。
+- GitHub Pages：`source = main:/`，`status = built`，`commit = 125a23692ac69ff24a2f565bcf345e13eba6459d`；`curl -sI https://singlefor.github.io/team-role-lab/` 返回 `HTTP/2 200`，首页含 `团队角色实验室｜五维协作风格自评，不贴人格标签`、`你的协作风格画像` 与五个维度名。
+- 线上资源：`assets/favicon.svg`、`assets/logo.svg`、`assets/og-card.svg`、`css/styles.css`、`js/app.js`、`js/dimensions.js`、`js/scoring.js`、`js/navigation.js`、`js/storage.js`、`js/export.js`、`robots.txt` 全部返回 200；部署后的 HTML/CSS/JS 不含旧角色名或角色代码。
+- 单元测试与行为契约：`node --test tests/*.test.mjs` → 33 pass / 0 fail；`code_simplicity_gate.mjs --stage test --changed --require-behavior-preservation` → PASS。
+- 本地 E2E：`node tests/e2e.mjs` → exit 0。
+- 线上 E2E：`E2E_URL=https://singlefor.github.io/team-role-lab/ node tests/e2e.mjs` → exit 0（耗时 35.5s，零外部请求、零运行时/日志错误）。
+  - 自动跳题：普通模式 304.4ms，减少动态效果 82.9ms；第 122ms 的反馈采样显示仍停留第 1 题且“已记录，即将进入下一题…”可见；最后一题不自动提交，缺答提交定位首题。
+  - 一屏视口（遍历 30 题 + 完成提示）：1366×768 最大 `scrollHeight=768`；1280×720 → 720；1440×900 → 900；1280×650 → 650。最大 `scrollWidth` 等于视口宽度；最长题干为 `reliability-2`（37 字，最高 77.4px）；选项最小高度 58px，关键按钮最小高度 44px；全部控件在视口内且命中测试通过，无 `overflow: hidden/clip` 裁切。
+  - 375×812 移动端：介绍页/答题页/结果页 `scrollWidth=375`，无横向溢出；答题页自然纵向滚动（内容高 1752px，下一题按钮高 48px 可命中）；结果页内容高 7575px，页脚可达。
+  - 结果与数据：五维结果页（92/88/71/71/63，稳定同分排序）、雷达图、全量表格与逐维解读均通过；JSON `team-role-lab-result/v2` 与 1200×1500 PNG 下载有效；打印样式保留结果；取消/确认清空、损坏 v2 与旧版 v1 回退通过。
+- 残差：未进行本土心理测量学验证（无样本、重测信度、结构效度或常模）；无独立人工复核；网络断开、跨浏览器矩阵与真实读屏软件未在本轮自动化范围内。
 
