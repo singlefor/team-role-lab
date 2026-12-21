@@ -1,12 +1,12 @@
 {
   "name": "team-role-lab",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "隐私优先、零依赖的团队角色自评静态站点",
+  "description": "隐私优先、零依赖的五维协作风格自评静态站点",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "test:unit": "node --test tests/scoring.test.mjs tests/storage.test.mjs",
+    "test:unit": "node --test tests/scoring.test.mjs tests/storage.test.mjs tests/navigation.test.mjs",
     "test:contract": "node tests/behavior-contract.test.mjs",
     "test:e2e": "node tests/e2e.mjs"
   },

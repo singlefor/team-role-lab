@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// 零依赖 Chrome CDP 端到端验证：本地起静态站点，不访问任何外部服务。
+// 零依赖 Chrome CDP 端到端验证：本地静态站点或线上 E2E_URL，执行同一套 v2 真实交互。
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -13,8 +14,22 @@ import {
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, join, normalize, resolve, sep } from "node:path";
+import { DIMENSIONS, ITEMS } from "../js/dimensions.js";
+import { scoreAssessment, validateAnswers } from "../js/scoring.js";
 
 const root = resolve(process.cwd());
+const STORAGE_KEY = "team-role-lab:v2";
+const LEGACY_KEY = "team-role-lab:v1";
+const ANSWER_PLAN = [
+  2, 1, 5, 5, 4,
+  4, 5, 4, 5, 4,
+  5, 3, 5, 5, 4,
+  3, 4, 4, 3, 4,
+  2, 2, 2, 1, 2,
+  2, 1, 2, 2, 1,
+];
+assert.equal(ANSWER_PLAN.length, ITEMS.length, "答案计划长度必须等于题库题数");
+
 const chromeCandidates = [
   process.env.CHROME_PATH,
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -89,6 +104,7 @@ if (externalUrl) {
 const profileDir = mkdtempSync(join(tmpdir(), "team-role-lab-chrome-"));
 const outputDir = mkdtempSync(join(tmpdir(), "team-role-lab-e2e-"));
 const downloadDir = join(outputDir, "downloads");
+mkdirSync(downloadDir, { recursive: true });
 const chrome = spawn(chromePath, [
   "--headless=new",
   "--disable-gpu",
@@ -173,6 +189,198 @@ const cleanup = () => {
 };
 process.on("exit", cleanup);
 
+const VIEWPORT_TOLERANCE = 1;
+const MEASURE_EXPRESSION = `(() => {
+  const doc = document.documentElement;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const round = (value) => Math.round(value * 100) / 100;
+  const rectOf = (el) => {
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { left: round(r.left), top: round(r.top), right: round(r.right), bottom: round(r.bottom), width: round(r.width), height: round(r.height) };
+  };
+  const inside = (r) => Boolean(r) && r.left >= -1 && r.top >= -1 && r.right <= vw + 1 && r.bottom <= vh + 1 && r.width > 0 && r.height > 0;
+  const hit = (el) => {
+    if (!el) return false;
+    const r = el.getBoundingClientRect();
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    if (r.width <= 0 || r.height <= 0 || x < 0 || y < 0 || x > vw || y > vh) return false;
+    const target = document.elementFromPoint(x, y);
+    return Boolean(target && (target === el || el.contains(target) || target.contains(el)));
+  };
+  const legend = document.getElementById('question-legend');
+  const panel = document.querySelector('.question-panel');
+  const aside = document.querySelector('.assessment-aside');
+  const feedback = document.getElementById('advance-feedback');
+  const controls = {
+    legend,
+    scaleHint: document.querySelector('.scale-hint'),
+    panel,
+    aside,
+    positionLabel: document.getElementById('question-position'),
+    contextChip: document.getElementById('context-chip'),
+    progress: document.getElementById('assessment-progress'),
+    prev: document.getElementById('prev-question'),
+    next: document.getElementById('next-question'),
+    submit: document.getElementById('submit-assessment-primary'),
+    returnIntro: document.getElementById('return-intro'),
+    autosave: document.getElementById('autosave-status'),
+    lastNav: document.querySelector('#question-nav button[data-index="29"]'),
+    feedback: feedback && !feedback.hidden ? feedback : null,
+  };
+  const optionEls = [...document.querySelectorAll('#answer-options .likert-option')];
+  const navDots = [...document.querySelectorAll('#question-nav .question-dot')];
+  const rects = {};
+  const insideMap = {};
+  for (const [key, el] of Object.entries(controls)) {
+    rects[key] = rectOf(el);
+    insideMap[key] = el ? inside(rects[key]) : null;
+  }
+  const overflow = (el) => {
+    if (!el) return null;
+    const cs = getComputedStyle(el);
+    return {
+      x: cs.overflowX,
+      y: cs.overflowY,
+      scrollHeight: el.scrollHeight,
+      clientHeight: el.clientHeight,
+      scrollWidth: el.scrollWidth,
+      clientWidth: el.clientWidth,
+    };
+  };
+  return {
+    viewport: { width: vw, height: vh },
+    page: {
+      scrollHeight: doc.scrollHeight,
+      innerHeight: vh,
+      scrollWidth: doc.scrollWidth,
+      innerWidth: vw,
+      bodyScrollHeight: document.body.scrollHeight,
+      scrollY: window.scrollY,
+    },
+    position: document.getElementById('question-position')?.textContent ?? '',
+    legendText: legend?.textContent ?? '',
+    legendMetrics: legend ? {
+      scrollHeight: legend.scrollHeight,
+      clientHeight: legend.clientHeight,
+      overflowX: getComputedStyle(legend).overflowX,
+      overflowY: getComputedStyle(legend).overflowY,
+      maxHeight: getComputedStyle(legend).maxHeight,
+      webkitLineClamp: getComputedStyle(legend).webkitLineClamp,
+    } : null,
+    rects,
+    inside: insideMap,
+    hit: {
+      legend: hit(legend),
+      prev: hit(controls.prev),
+      next: hit(controls.next),
+      submit: hit(controls.submit),
+      returnIntro: hit(controls.returnIntro),
+      lastNav: hit(controls.lastNav),
+    },
+    options: optionEls.map((el) => {
+      const rect = rectOf(el);
+      return { rect, inside: inside(rect), hit: hit(el) };
+    }),
+    navDots: {
+      count: navDots.length,
+      minHeight: round(Math.min(...navDots.map((el) => el.getBoundingClientRect().height))),
+      allInsideWidth: navDots.every((el) => {
+        const r = el.getBoundingClientRect();
+        return r.left >= -1 && r.right <= vw + 1 && r.width > 0;
+      }),
+    },
+    buttonHeights: Object.fromEntries(
+      ['prev', 'next', 'submit', 'returnIntro'].map((key) => [key, rects[key]?.height ?? 0]),
+    ),
+    prevDisabled: document.getElementById('prev-question')?.disabled ?? null,
+    feedbackVisible: Boolean(feedback && !feedback.hidden),
+    feedbackText: feedback?.textContent ?? '',
+    submitReady: document.getElementById('submit-assessment-primary')?.classList.contains('submit-ready') ?? false,
+    overflow: {
+      html: overflow(doc),
+      body: overflow(document.body),
+      panel: overflow(panel),
+      aside: overflow(aside),
+    },
+  };
+})()`;
+
+function layoutProblems(state, label, { expectPrompt = false } = {}) {
+  const problems = [];
+  const add = (message) => problems.push(`${label}：${message}`);
+  if (state.page.scrollHeight > state.page.innerHeight + VIEWPORT_TOLERANCE) {
+    add(`页面纵向溢出 scrollHeight=${state.page.scrollHeight} > innerHeight=${state.page.innerHeight}`);
+  }
+  if (state.page.scrollWidth > state.page.innerWidth + VIEWPORT_TOLERANCE) {
+    add(`页面横向溢出 scrollWidth=${state.page.scrollWidth} > innerWidth=${state.page.innerWidth}`);
+  }
+  for (const target of ["html", "body", "panel", "aside"]) {
+    const overflow = state.overflow[target];
+    if (!overflow) {
+      add(`${target} 缺失`);
+      continue;
+    }
+    if (["hidden", "clip"].includes(overflow.x) || ["hidden", "clip"].includes(overflow.y)) {
+      add(`${target} 使用裁切溢出 overflow=${overflow.x}/${overflow.y}`);
+    }
+  }
+  for (const target of ["panel", "aside"]) {
+    const overflow = state.overflow[target];
+    if (overflow && overflow.scrollHeight > overflow.clientHeight + VIEWPORT_TOLERANCE) {
+      add(`${target} 内部纵向溢出 ${overflow.scrollHeight} > ${overflow.clientHeight}`);
+    }
+    if (overflow && overflow.scrollWidth > overflow.clientWidth + VIEWPORT_TOLERANCE) {
+      add(`${target} 内部横向溢出 ${overflow.scrollWidth} > ${overflow.clientWidth}`);
+    }
+  }
+  const keys = [
+    "legend", "scaleHint", "panel", "aside", "positionLabel", "contextChip", "progress",
+    "prev", "next", "submit", "returnIntro", "autosave", "lastNav",
+  ];
+  if (expectPrompt) keys.push("feedback");
+  for (const key of keys) {
+    if (state.inside[key] !== true) {
+      add(`${key} 不在视口内 ${JSON.stringify(state.rects[key])}`);
+    }
+  }
+  if (
+    state.legendMetrics
+    && (
+      ["hidden", "clip"].includes(state.legendMetrics.overflowX)
+      || ["hidden", "clip"].includes(state.legendMetrics.overflowY)
+      || state.legendMetrics.maxHeight !== "none"
+      || (state.legendMetrics.webkitLineClamp && state.legendMetrics.webkitLineClamp !== "none")
+    )
+  ) {
+    add(`题干存在裁切样式 ${JSON.stringify(state.legendMetrics)}`);
+  }
+  if (state.rects.legend && state.rects.scaleHint && state.rects.legend.bottom > state.rects.scaleHint.top + 2) {
+    add(`题干与提示重叠 legend.bottom=${state.rects.legend.bottom} scaleHint.top=${state.rects.scaleHint.top}`);
+  }
+  if (!state.hit.legend) add("题干中心被遮挡");
+  if (state.options.length !== 5) add(`选项数 ${state.options.length} 不等于 5`);
+  state.options.forEach((option, index) => {
+    if (!option.inside) add(`选项 ${index + 1} 不在视口内 ${JSON.stringify(option.rect)}`);
+    if (option.rect.height < 44) add(`选项 ${index + 1} 高度 ${option.rect.height} < 44`);
+    if (!option.hit) add(`选项 ${index + 1} 被遮挡或不可点`);
+  });
+  for (const key of ["next", "submit", "returnIntro"]) {
+    if (state.buttonHeights[key] < 44) add(`${key} 高度 ${state.buttonHeights[key]} < 44`);
+    if (!state.hit[key]) add(`${key} 被遮挡或不可点`);
+  }
+  if (!state.prevDisabled) {
+    if (state.buttonHeights.prev < 44) add(`prev 高度 ${state.buttonHeights.prev} < 44`);
+    if (!state.hit.prev) add("prev 被遮挡或不可点");
+  }
+  if (state.navDots.count !== ITEMS.length || state.navDots.minHeight < 44 || !state.navDots.allInsideWidth) {
+    add(`题号导航异常 ${JSON.stringify(state.navDots)}`);
+  }
+  return problems;
+}
+
 let report;
 try {
   const activePort = await waitForFile(join(profileDir, "DevToolsActivePort"));
@@ -241,22 +449,20 @@ try {
     return result.result?.value;
   };
 
-  const waitUntil = async (expression, timeoutMs = 8000) => {
+  const waitUntil = async (expression, timeoutMs = 12000) => {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
       if (await evaluate(`Boolean(${expression})`)) return;
-      await sleep(60);
+      await sleep(50);
     }
     throw new Error(`等待页面条件超时：${expression}`);
   };
 
   const reload = async () => {
     const loaded = new Promise((resolveLoaded) => {
-      const off = cdp.on("Page.loadEventFired", (event) => {
-        if (event) {
-          off();
-          resolveLoaded();
-        }
+      const off = cdp.on("Page.loadEventFired", () => {
+        off();
+        resolveLoaded();
       });
     });
     await cdp.send("Page.reload", { ignoreCache: true });
@@ -264,107 +470,565 @@ try {
     await waitUntil("document.readyState === 'complete'");
   };
 
-  const screenshot = async (filename, fullPage = false) => {
-    await sleep(500);
-    const params = { format: "png", captureBeyondViewport: fullPage };
-    if (fullPage) {
-      const metrics = await cdp.send("Page.getLayoutMetrics");
-      const size = metrics.cssContentSize;
-      params.clip = { x: 0, y: 0, width: size.width, height: size.height, scale: 1 };
-    }
-    const result = await cdp.send("Page.captureScreenshot", params);
+  const screenshots = [];
+  const screenshot = async (filename) => {
+    await sleep(420);
+    const result = await cdp.send("Page.captureScreenshot", { format: "png" });
     const path = join(outputDir, filename);
     writeFileSync(path, Buffer.from(result.data, "base64"));
+    screenshots.push(path);
     return path;
   };
 
+  const mouseClickAt = async (x, y) => {
+    await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, button: "none" });
+    await cdp.send("Input.dispatchMouseEvent", {
+      type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1,
+    });
+    await cdp.send("Input.dispatchMouseEvent", {
+      type: "mouseReleased", x, y, button: "left", buttons: 0, clickCount: 1,
+    });
+  };
+
+  const clickSelectorByMouse = async (selector) => {
+    const info = await evaluate(`(() => {
+      const el = document.querySelector(${JSON.stringify(selector)});
+      if (!el) return null;
+      el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+      const rect = el.getBoundingClientRect();
+      const x = rect.left + rect.width / 2;
+      const y = rect.top + rect.height / 2;
+      const target = document.elementFromPoint(x, y);
+      return {
+        x, y, width: rect.width, height: rect.height,
+        hit: Boolean(target && (target === el || el.contains(target) || target.contains(el))),
+      };
+    })()`);
+    assert.ok(info, `找不到可点击元素：${selector}`);
+    assert.ok(info.hit, `元素被遮挡或不可点击：${selector}`);
+    await mouseClickAt(info.x, info.y);
+    return info;
+  };
+
+  const clickOptionByMouse = async (value) => {
+    const info = await evaluate(`(() => {
+      const label = document.querySelectorAll('#answer-options .likert-option')[${value - 1}];
+      if (!label) return null;
+      label.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+      const rect = label.getBoundingClientRect();
+      const x = rect.left + rect.width / 2;
+      const y = rect.top + rect.height / 2;
+      const target = document.elementFromPoint(x, y);
+      return {
+        x, y, width: rect.width, height: rect.height,
+        hit: Boolean(target && (target === label || label.contains(target))),
+      };
+    })()`);
+    assert.ok(info, `找不到选项 ${value}`);
+    assert.ok(info.hit, `选项 ${value} 不可点击`);
+    assert.ok(info.height >= 44, `选项 ${value} 高度不足 44px：${info.height}`);
+    await mouseClickAt(info.x, info.y);
+  };
+
+  const installAdvanceProbe = async (toPosition, midDelayMs = 120) => {
+    await evaluate(`(() => {
+      window.__advanceProbe = { changeAt: null, advancedAt: null, midFeedback: null };
+      const options = document.getElementById('answer-options');
+      options.addEventListener('change', () => {
+        if (window.__advanceProbe.changeAt !== null) return;
+        window.__advanceProbe.changeAt = performance.now();
+        ${midDelayMs > 0 ? `setTimeout(() => {
+          if (window.__advanceProbe.changeAt === null) return;
+          window.__advanceProbe.midFeedback = {
+            afterMs: Math.round(performance.now() - window.__advanceProbe.changeAt),
+            position: document.getElementById('question-position').textContent,
+            feedbackVisible: !document.getElementById('advance-feedback').hidden,
+            feedbackText: document.getElementById('advance-feedback').textContent,
+          };
+        }, ${midDelayMs});` : ""}
+      }, { capture: true });
+      const pos = document.getElementById('question-position');
+      const expected = '第 ${toPosition} / ${ITEMS.length} 题';
+      const observer = new MutationObserver(() => {
+        if (pos.textContent === expected && window.__advanceProbe.changeAt !== null && window.__advanceProbe.advancedAt === null) {
+          window.__advanceProbe.advancedAt = performance.now();
+          observer.disconnect();
+        }
+      });
+      observer.observe(pos, { childList: true, characterData: true, subtree: true });
+    })()`);
+  };
+
+  const readProbe = () => evaluate(`(() => {
+    const probe = window.__advanceProbe;
+    return {
+      changeAt: probe?.changeAt ?? null,
+      advancedAt: probe?.advancedAt ?? null,
+      delayMs: probe?.changeAt !== null && probe?.advancedAt !== null ? Math.round((probe.advancedAt - probe.changeAt) * 10) / 10 : null,
+      midFeedback: probe?.midFeedback ?? null,
+    };
+  })()`);
+
+  const resetScroll = () => evaluate("window.scrollTo({ top: 0, left: 0, behavior: 'instant' })");
+
   const startedAt = Date.now();
   await cdp.send("Page.navigate", { url: baseUrl });
-  await waitUntil("document.readyState === 'complete' && document.querySelectorAll('#roles-grid .role-card').length === 9");
+  await waitUntil("document.readyState === 'complete' && document.querySelectorAll('#dimensions-grid .dimension-card').length === 5", 20000);
+  await sleep(460);
 
   const introSnapshot = await evaluate(`({
     title: document.title,
     lang: document.documentElement.lang,
-    roles: document.querySelectorAll('#roles-grid .role-card').length,
-    disclaimer: document.body.innerText.includes('受 Belbin 团队角色理论启发，非官方测评，未经心理测量学验证，仅供团队协作反思，不用于招聘、绩效或人事决策。'),
-    privacy: document.body.innerText.includes('运行时网络请求'),
-    resources: performance.getEntriesByType('resource').map((entry) => entry.name)
+    h1: document.getElementById('intro-title')?.innerText.replace(/\\s+/g, ' ').trim(),
+    dimensions: [...document.querySelectorAll('#dimensions-grid .dimension-card h3')].map((node) => node.textContent),
+    boundary: document.querySelector('.boundary-banner')?.innerText ?? '',
+    privacy: document.getElementById('privacy')?.innerText ?? '',
+    primary: document.getElementById('primary-action')?.textContent,
+    bodyText: document.body.innerText,
+    resources: performance.getEntriesByType('resource').map((entry) => entry.name),
+    horizontalOverflow: document.documentElement.scrollWidth > window.innerWidth + 1,
   })`);
   assert.match(introSnapshot.title, /团队角色实验室/);
   assert.equal(introSnapshot.lang, "zh-CN");
-  assert.equal(introSnapshot.roles, 9);
-  assert.equal(introSnapshot.disclaimer, true);
-  assert.equal(introSnapshot.privacy, true);
+  assert.equal(introSnapshot.h1, "不急着贴标签， 先看清协作习惯。");
+  assert.deepEqual(introSnapshot.dimensions, DIMENSIONS.map((dimension) => dimension.name));
+  assert.match(introSnapshot.boundary, /非官方测评/);
+  assert.match(introSnapshot.boundary, /未经本土心理测量学验证/);
+  assert.match(introSnapshot.boundary, /不用于招聘、绩效或人事决策/);
+  assert.match(introSnapshot.privacy, /运行时网络请求/);
+  assert.equal(introSnapshot.primary, "开始测评");
+  assert.doesNotMatch(introSnapshot.bodyText, /智多星|Belbin|实干家|外交家|协调员|推进者|监督员|凝聚者|完美主义者|专业师/);
+  assert.equal(introSnapshot.horizontalOverflow, false);
   assert.ok(introSnapshot.resources.every((url) => new URL(url).origin === origin));
-  const introScreenshot = await screenshot("intro-desktop.png", true);
+  await screenshot("intro-desktop.png");
 
-  await evaluate("document.getElementById('primary-action').click()");
-  await waitUntil("!document.getElementById('view-assessment').hidden && document.querySelectorAll('#question-nav button').length === 45");
+  await clickSelectorByMouse("#primary-action");
+  await waitUntil("!document.getElementById('view-assessment').hidden && document.querySelectorAll('#question-nav button').length === 30");
+  await sleep(460);
   assert.equal(await evaluate("document.getElementById('answer-fieldset').tagName"), "FIELDSET");
   assert.equal(await evaluate("document.getElementById('question-legend').tagName"), "LEGEND");
   assert.equal(await evaluate("document.querySelectorAll('input[name=answer]').length"), 5);
 
-  await evaluate("document.getElementById('submit-assessment-primary').click()");
-  await waitUntil("!document.getElementById('form-error').hidden");
-  assert.match(await evaluate("document.getElementById('form-error').textContent"), /还有 45 道题/);
-  await waitUntil("document.activeElement?.getAttribute('type') === 'radio'");
-  assert.equal(await evaluate("document.activeElement?.getAttribute('type')"), "radio");
+  // 空提交：完整校验拒绝并定位第一题。
+  await clickSelectorByMouse("#submit-assessment-primary");
+  await waitUntil("!document.getElementById('form-error').hidden && document.activeElement?.getAttribute('type') === 'radio'");
+  assert.match(await evaluate("document.getElementById('form-error').textContent"), /还有 30 道题未完成或答案无效/);
   assert.equal(await evaluate("document.activeElement?.closest('label')?.textContent.includes('非常不同意')"), true);
 
-  const answerPlan = [
-    5, 5, 5, 1, 5,
-    2, 5, 4, 1, 2,
-    3, 3, 3, 3, 3,
-    4, 2, 1, 5, 4,
-    5, 4, 4, 1, 5,
-    5, 5, 4, 1, 5,
-    4, 5, 4, 1, 3,
-    3, 3, 4, 3, 4,
-    2, 2, 3, 2, 3,
-  ];
-  assert.equal(answerPlan.length, 45);
+  // 跳到最后一题先答一题，确认不会自动提交，且缺答时提交会定位到第一道未答。
+  await evaluate("document.querySelector('#question-nav button[data-index=\"29\"]').click()");
+  await waitUntil("document.getElementById('question-position').textContent === '第 30 / 30 题'");
+  await clickOptionByMouse(3);
+  await waitUntil("!document.getElementById('advance-feedback').hidden && document.getElementById('advance-feedback').textContent.includes('还有 29 道题未答或无效')");
+  await sleep(600);
+  const lastWithMissing = await evaluate(`({
+    view: document.getElementById('view-assessment').hidden ? 'hidden' : 'shown',
+    resultsHidden: document.getElementById('view-results').hidden,
+    position: document.getElementById('question-position').textContent,
+    feedback: document.getElementById('advance-feedback').textContent,
+    submitReady: document.getElementById('submit-assessment-primary').classList.contains('submit-ready'),
+  })`);
+  assert.deepEqual(lastWithMissing, {
+    view: "shown",
+    resultsHidden: true,
+    position: "第 30 / 30 题",
+    feedback: "最后一题已记录。还有 29 道题未答或无效，可直接提交定位并补答。",
+    submitReady: true,
+  });
+  await clickSelectorByMouse("#submit-assessment-primary");
+  await waitUntil("!document.getElementById('form-error').hidden && document.getElementById('question-position').textContent === '第 1 / 30 题' && document.activeElement?.getAttribute('type') === 'radio'");
+  assert.match(await evaluate("document.getElementById('form-error').textContent"), /还有 29 道题未完成或答案无效。已定位到第 1 题/);
 
-  for (let index = 0; index < 45; index += 1) {
-    await waitUntil(`document.getElementById('question-position').textContent.includes('第 ${index + 1} / 45 题')`);
-    await evaluate(`document.querySelector('input[name="answer"][value="${answerPlan[index]}"]').click()`);
-    await waitUntil(`document.getElementById('answered-count').textContent.startsWith('${index + 1} / 45')`);
+  // 第 1 题：真实鼠标选中后先显示反馈，约 300ms 后自动进入第 2 题并聚焦新题干。
+  await installAdvanceProbe(2, 120);
+  await clickOptionByMouse(4);
+  await waitUntil("document.getElementById('question-position').textContent === '第 2 / 30 题'", 3000);
+  await waitUntil("document.activeElement?.id === 'question-legend'");
+  const probeQ1 = await readProbe();
+  assert.ok(probeQ1.delayMs !== null, "未记录到自动跳题延迟");
+  assert.ok(probeQ1.delayMs >= 250 && probeQ1.delayMs <= 700, `普通模式自动跳题延迟异常：${probeQ1.delayMs}ms`);
+  assert.ok(probeQ1.midFeedback, "缺少中途可见反馈采样");
+  assert.equal(probeQ1.midFeedback.position, "第 1 / 30 题");
+  assert.equal(probeQ1.midFeedback.feedbackVisible, true);
+  assert.match(probeQ1.midFeedback.feedbackText, /已记录，即将进入下一题/);
+  const afterQ1 = await evaluate(`(() => {
+    const draft = JSON.parse(localStorage.getItem(${JSON.stringify(STORAGE_KEY)}));
+    const dots = [...document.querySelectorAll('#question-nav .question-dot')];
+    return {
+      activeId: document.activeElement?.id ?? '',
+      answered: document.getElementById('answered-count').textContent,
+      percent: document.getElementById('progress-percent').textContent,
+      progressValue: document.getElementById('assessment-progress').value,
+      navAnswered: dots.filter((dot) => dot.classList.contains('is-answered')).length,
+      navActive: dots.findIndex((dot) => dot.classList.contains('is-active')),
+      navActiveCurrent: dots[1]?.getAttribute('aria-current') ?? null,
+      formErrorHidden: document.getElementById('form-error').hidden,
+      feedbackCleared: document.getElementById('advance-feedback').hidden,
+      answerFirst: draft.answers[${JSON.stringify(ITEMS[0].id)}],
+      answerLast: draft.answers[${JSON.stringify(ITEMS[29].id)}],
+      savedCount: Object.keys(draft.answers).length,
+      status: draft.status,
+      currentIndex: draft.currentIndex,
+      version: draft.version,
+    };
+  })()`);
+  assert.equal(afterQ1.activeId, "question-legend");
+  assert.match(afterQ1.answered, /^2 \/ 30/);
+  assert.equal(afterQ1.percent, "7%");
+  assert.equal(afterQ1.progressValue, 2);
+  assert.equal(afterQ1.navAnswered, 2);
+  assert.equal(afterQ1.navActive, 1);
+  assert.equal(afterQ1.navActiveCurrent, "step");
+  assert.equal(afterQ1.formErrorHidden, true);
+  assert.equal(afterQ1.feedbackCleared, true);
+  assert.equal(afterQ1.answerFirst, 4);
+  assert.equal(afterQ1.answerLast, 3);
+  assert.equal(afterQ1.savedCount, 2);
+  assert.equal(afterQ1.status, "draft");
+  assert.equal(afterQ1.currentIndex, 1);
+  assert.equal(afterQ1.version, 2);
 
+  // 第 2 题：真实键盘 Space 选中第一个选项触发 change，同样自动进入下一题。
+  await evaluate("document.querySelectorAll('#answer-options input[name=answer]')[0].focus()");
+  await waitUntil("document.activeElement?.getAttribute('type') === 'radio'");
+  await cdp.send("Input.dispatchKeyEvent", {
+    type: "keyDown", key: " ", code: "Space", windowsVirtualKeyCode: 32, nativeVirtualKeyCode: 32, text: " ",
+  });
+  await cdp.send("Input.dispatchKeyEvent", {
+    type: "keyUp", key: " ", code: "Space", windowsVirtualKeyCode: 32, nativeVirtualKeyCode: 32,
+  });
+  await waitUntil("document.getElementById('question-position').textContent === '第 3 / 30 题'", 3000);
+  await waitUntil("document.activeElement?.id === 'question-legend'");
+  const afterQ2 = await evaluate(`(() => {
+    const draft = JSON.parse(localStorage.getItem(${JSON.stringify(STORAGE_KEY)}));
+    return {
+      answer: draft.answers[${JSON.stringify(ITEMS[1].id)}],
+      answered: document.getElementById('answered-count').textContent,
+      currentIndex: draft.currentIndex,
+    };
+  })()`);
+  assert.equal(afterQ2.answer, 1);
+  assert.match(afterQ2.answered, /^3 \/ 30/);
+  assert.equal(afterQ2.currentIndex, 2);
+
+  // 第 3 题：选中后立刻点“上一题”，旧定时器必须被取消，650ms 后仍停留在第 2 题。
+  await clickOptionByMouse(5);
+  await evaluate("document.getElementById('prev-question').click()");
+  await waitUntil("document.getElementById('question-position').textContent === '第 2 / 30 题'");
+  await sleep(650);
+  const afterManualCancel = await evaluate(`(() => {
+    const draft = JSON.parse(localStorage.getItem(${JSON.stringify(STORAGE_KEY)}));
+    return {
+      position: document.getElementById('question-position').textContent,
+      feedbackHidden: document.getElementById('advance-feedback').hidden,
+      currentIndex: draft.currentIndex,
+      answerQ3: draft.answers[${JSON.stringify(ITEMS[2].id)}],
+    };
+  })()`);
+  assert.equal(afterManualCancel.position, "第 2 / 30 题");
+  assert.equal(afterManualCancel.feedbackHidden, true);
+  assert.equal(afterManualCancel.currentIndex, 1);
+  assert.equal(afterManualCancel.answerQ3, 5);
+
+  // 第 4 题：300ms 内连续改选两次，只允许跳一次到第 5 题，不能重复跳到第 6 题。
+  await evaluate("document.querySelector('#question-nav button[data-index=\"3\"]').click()");
+  await waitUntil("document.getElementById('question-position').textContent === '第 4 / 30 题'");
+  await evaluate(`(() => {
+    const labels = document.querySelectorAll('#answer-options .likert-option');
+    labels[0].click();
+    labels[4].click();
+  })()`);
+  await waitUntil("document.getElementById('question-position').textContent === '第 5 / 30 题'", 3000);
+  await sleep(650);
+  const afterRapidReselect = await evaluate(`(() => {
+    const draft = JSON.parse(localStorage.getItem(${JSON.stringify(STORAGE_KEY)}));
+    return {
+      position: document.getElementById('question-position').textContent,
+      currentIndex: draft.currentIndex,
+      answerQ4: draft.answers[${JSON.stringify(ITEMS[3].id)}],
+    };
+  })()`);
+  assert.equal(afterRapidReselect.position, "第 5 / 30 题");
+  assert.equal(afterRapidReselect.currentIndex, 4);
+  assert.equal(afterRapidReselect.answerQ4, 5);
+
+  // 回改已答题仍遵循自动跳题规则。
+  await evaluate("document.querySelector('#question-nav button[data-index=\"0\"]').click()");
+  await waitUntil("document.getElementById('question-position').textContent === '第 1 / 30 题'");
+  assert.equal(await evaluate("document.querySelector('#answer-options input[name=answer]:checked')?.value"), "4");
+  await evaluate("document.querySelectorAll('#answer-options .likert-option')[1].click()");
+  await waitUntil("document.getElementById('question-position').textContent === '第 2 / 30 题'", 3000);
+  const afterEdit = await evaluate(`(() => {
+    const draft = JSON.parse(localStorage.getItem(${JSON.stringify(STORAGE_KEY)}));
+    return {
+      answerQ1: draft.answers[${JSON.stringify(ITEMS[0].id)}],
+      currentIndex: draft.currentIndex,
+      activeId: document.activeElement?.id ?? '',
+    };
+  })()`);
+  assert.equal(afterEdit.answerQ1, 2);
+  assert.equal(afterEdit.currentIndex, 1);
+  assert.equal(afterEdit.activeId, "question-legend");
+
+  // 第 5–29 题顺序作答，并在第 10 题后刷新验证草稿恢复。
+  await evaluate("document.querySelector('#question-nav button[data-index=\"4\"]').click()");
+  await waitUntil("document.getElementById('question-position').textContent === '第 5 / 30 题'");
+  for (let index = 4; index <= 28; index += 1) {
+    await waitUntil(`document.getElementById('question-position').textContent === '第 ${index + 1} / 30 题'`);
+    await evaluate(`document.querySelectorAll('#answer-options .likert-option')[${ANSWER_PLAN[index] - 1}].click()`);
     if (index === 9) {
-      await evaluate("document.getElementById('next-question').click()");
-      await waitUntil("document.getElementById('question-position').textContent.includes('第 11 / 45 题')");
+      await waitUntil("document.getElementById('question-position').textContent === '第 11 / 30 题'", 3000);
       await reload();
-      await waitUntil("!document.getElementById('view-assessment').hidden && document.getElementById('question-position').textContent.includes('第 11 / 45 题')");
-      assert.equal(await evaluate("document.getElementById('answered-count').textContent.startsWith('10 / 45')"), true);
+      await waitUntil("document.readyState === 'complete' && !document.getElementById('view-assessment').hidden");
+      await waitUntil("document.getElementById('question-position').textContent === '第 11 / 30 题'");
+      const restored = await evaluate(`(() => {
+        const draft = JSON.parse(localStorage.getItem(${JSON.stringify(STORAGE_KEY)}));
+        return {
+          answered: document.getElementById('answered-count').textContent,
+          navAnswered: document.querySelectorAll('#question-nav .question-dot.is-answered').length,
+          currentIndex: draft.currentIndex,
+          answerQ10: draft.answers[${JSON.stringify(ITEMS[9].id)}],
+          answerQ11: draft.answers[${JSON.stringify(ITEMS[10].id)}] ?? null,
+        };
+      })()`);
+      assert.match(restored.answered, /^11 \/ 30/);
+      assert.equal(restored.navAnswered, 11);
+      assert.equal(restored.currentIndex, 10);
+      assert.equal(restored.answerQ10, ANSWER_PLAN[9]);
+      assert.equal(restored.answerQ11, null);
+      await sleep(460);
       continue;
     }
+    await waitUntil(`document.getElementById('question-position').textContent === '第 ${index + 2} / 30 题'`, 3000);
+  }
+  await waitUntil("document.getElementById('question-position').textContent === '第 30 / 30 题'");
+  const beforeViewportLoop = await evaluate(`(() => {
+    const draft = JSON.parse(localStorage.getItem(${JSON.stringify(STORAGE_KEY)}));
+    return {
+      status: draft.status,
+      currentIndex: draft.currentIndex,
+      answerLast: draft.answers[${JSON.stringify(ITEMS[29].id)}],
+      feedbackHidden: document.getElementById('advance-feedback').hidden,
+      view: document.getElementById('view-assessment').hidden ? 'hidden' : 'shown',
+    };
+  })()`);
+  assert.equal(beforeViewportLoop.status, "draft");
+  assert.equal(beforeViewportLoop.currentIndex, 29);
+  assert.equal(beforeViewportLoop.answerLast, 3);
+  assert.equal(beforeViewportLoop.feedbackHidden, true);
+  assert.equal(beforeViewportLoop.view, "shown");
 
-    await evaluate("document.getElementById('next-question').click()");
-    if (index < 44) {
-      await waitUntil(`document.getElementById('question-position').textContent.includes('第 ${index + 2} / 45 题')`);
+  // 笔记本一屏检查：遍历全部 30 题和最后一题的完成提示状态。
+  const desktopViewports = [
+    { width: 1366, height: 768 },
+    { width: 1280, height: 720 },
+    { width: 1440, height: 900 },
+    { width: 1280, height: 650 },
+  ];
+  const viewportChecks = [];
+  for (const viewport of desktopViewports) {
+    const label = `${viewport.width}×${viewport.height}`;
+    await cdp.send("Emulation.setDeviceMetricsOverride", {
+      width: viewport.width,
+      height: viewport.height,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await sleep(140);
+    await evaluate(`(() => {
+      document.querySelector('#question-nav button[data-index="29"]').click();
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    })()`);
+    await waitUntil("document.getElementById('question-position').textContent === '第 30 / 30 题'");
+    const checkedBefore = await evaluate("document.querySelector('#answer-options input[name=answer]:checked')?.value ?? null");
+    const toggleValue = checkedBefore === "5" ? 1 : 5;
+    await evaluate(`document.querySelectorAll('#answer-options .likert-option')[${toggleValue - 1}].click()`);
+    await waitUntil("!document.getElementById('advance-feedback').hidden && document.getElementById('advance-feedback').textContent.includes('全部 30 题已答完')");
+    await resetScroll();
+    await sleep(40);
+    const promptState = await evaluate(MEASURE_EXPRESSION);
+    const promptProblems = layoutProblems(promptState, `${label} 最后一题提示`, { expectPrompt: true });
+    if (!promptState.submitReady) promptProblems.push(`${label} 提交按钮未突出显示`);
+    if (promptState.position !== "第 30 / 30 题") promptProblems.push(`${label} 最后一题题号异常`);
+    if (!promptState.feedbackVisible) promptProblems.push(`${label} 完成提示不可见`);
+    if (!promptState.feedbackText.includes("全部 30 题已答完，请点击“检查并查看结果”提交。")) {
+      promptProblems.push(`${label} 完成提示文本异常：${promptState.feedbackText}`);
     }
+    assert.deepEqual(promptProblems, [], `最后一题提示状态不满足一屏要求：\n${promptProblems.join("\n")}`);
+    if (viewport.width === 1280 && viewport.height === 650) {
+      await screenshot("assessment-1280x650.png");
+    }
+
+    const itemProblems = [];
+    let maxLegendHeight = 0;
+    let maxLegendIndex = 0;
+    let maxScrollHeight = promptState.page.scrollHeight;
+    let maxScrollWidth = promptState.page.scrollWidth;
+    let minOptionHeight = Infinity;
+    let minButtonHeight = Infinity;
+    for (let index = 0; index < ITEMS.length; index += 1) {
+      await evaluate(`(() => {
+        document.querySelector('#question-nav button[data-index="${index}"]').click();
+        window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+      })()`);
+      const state = await evaluate(MEASURE_EXPRESSION);
+      const itemLabel = `${label} 第 ${index + 1} 题（${ITEMS[index].id}）`;
+      if (state.position !== `第 ${index + 1} / 30 题`) {
+        itemProblems.push(`${itemLabel} 题号文本异常：${state.position}`);
+      }
+      if (state.legendText !== ITEMS[index].text) {
+        itemProblems.push(`${itemLabel} 题干文本异常`);
+      }
+      itemProblems.push(...layoutProblems(state, itemLabel));
+      if (state.rects.legend.height > maxLegendHeight) {
+        maxLegendHeight = state.rects.legend.height;
+        maxLegendIndex = index;
+      }
+      maxScrollHeight = Math.max(maxScrollHeight, state.page.scrollHeight);
+      maxScrollWidth = Math.max(maxScrollWidth, state.page.scrollWidth);
+      for (const option of state.options) minOptionHeight = Math.min(minOptionHeight, option.rect.height);
+      for (const height of Object.values(state.buttonHeights)) minButtonHeight = Math.min(minButtonHeight, height);
+    }
+    assert.deepEqual(itemProblems, [], `${label} 答题一屏布局失败：\n${itemProblems.slice(0, 24).join("\n")}`);
+    viewportChecks.push({
+      viewport: label,
+      innerWidth: viewport.width,
+      innerHeight: viewport.height,
+      itemsChecked: ITEMS.length,
+      promptStateFit: true,
+      allItemsFit: true,
+      maxScrollHeight: Math.round(maxScrollHeight),
+      maxScrollWidth: Math.round(maxScrollWidth),
+      maxLegendHeight: Math.round(maxLegendHeight * 10) / 10,
+      maxLegendItem: ITEMS[maxLegendIndex].id,
+      minOptionHeight: Math.round(minOptionHeight * 10) / 10,
+      minButtonHeight: Math.round(minButtonHeight * 10) / 10,
+    });
   }
 
-  await waitUntil("!document.getElementById('view-results').hidden && document.querySelectorAll('#top-three .top-role-card').length === 3");
-  const resultsSnapshot = await evaluate(`({
-    topThree: [...document.querySelectorAll('#top-three .top-role-card h3')].map((node) => node.textContent),
-    rows: document.querySelectorAll('#score-table tbody tr').length,
-    firstRow: document.querySelector('#score-table tbody tr')?.innerText.replace(/\\s+/g, ' ').trim(),
-    radar: Boolean(document.querySelector('#radar-chart svg[role="img"]')),
-    meterValues: [...document.querySelectorAll('#score-table meter')].map((node) => Number(node.value)),
-    summary: document.getElementById('result-summary').textContent,
-    scoreNote: document.body.innerText.includes('分数仅供参考，侧重偏好而非能力。')
-  })`);
-  assert.deepEqual(resultsSnapshot.topThree, ["智多星", "凝聚者", "监督员"]);
-  assert.equal(resultsSnapshot.rows, 9);
-  assert.match(resultsSnapshot.firstRow, /PL/);
-  assert.equal(resultsSnapshot.radar, true);
-  assert.deepEqual(resultsSnapshot.meterValues, [100, 95, 90, 80, 65, 60, 50, 45, 35]);
-  assert.equal(resultsSnapshot.scoreNote, true);
-  const resultsScreenshot = await screenshot("results-desktop.png", true);
+  // 回到桌面主视口并提交。
+  await cdp.send("Emulation.setDeviceMetricsOverride", {
+    width: 1440,
+    height: 1000,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await sleep(140);
+  await resetScroll();
+  const storedBeforeSubmit = JSON.parse(await evaluate(`localStorage.getItem(${JSON.stringify(STORAGE_KEY)})`));
+  const storedAnswers = ITEMS.map((item) => storedBeforeSubmit.answers[item.id]);
+  assert.deepEqual(storedAnswers, ANSWER_PLAN);
+  assert.equal(validateAnswers(storedBeforeSubmit.answers).valid, true);
+  await clickSelectorByMouse("#submit-assessment-primary");
+  await waitUntil("document.readyState === 'complete' && !document.getElementById('view-results').hidden");
+  await waitUntil("document.querySelectorAll('#dimension-cards .result-dimension').length === 5 && document.querySelector('#radar-chart svg[role=img]') !== null");
+  await sleep(460);
+  await resetScroll();
 
+  const expectedResult = scoreAssessment(Object.fromEntries(ITEMS.map((item, index) => [item.id, ANSWER_PLAN[index]])));
+  assert.deepEqual(expectedResult.ranked.map((entry) => entry.score), [92, 88, 71, 71, 63]);
+  assert.deepEqual(expectedResult.ranked.map((entry) => entry.name), ["协作联结", "审慎可靠", "好奇探索", "情绪稳定", "条理执行"]);
+  const expectedById = Object.fromEntries(expectedResult.ranked.map((entry) => [entry.id, entry.score]));
+  const expectedNameById = Object.fromEntries(DIMENSIONS.map((dimension) => [dimension.id, dimension.name]));
+
+  const resultSnapshot = await evaluate(`(() => {
+    const resultsView = document.getElementById('view-results');
+    const text = resultsView.innerText;
+    const cards = [...document.querySelectorAll('#dimension-cards .result-dimension')].map((el) => ({
+      id: el.dataset.dimension,
+      name: el.querySelector('h3')?.textContent ?? '',
+      score: Number(el.querySelector('.result-dimension-score strong')?.textContent),
+      barValue: Number(el.querySelector('progress.dimension-bar')?.value),
+      sections: [...el.querySelectorAll('.dimension-details dt')].map((dt) => dt.textContent),
+      hasCollab: el.innerText.includes('如何与不同倾向的人协作'),
+      hasLowerNote: el.innerText.includes('如果这一项得分较低'),
+      hasContribution: el.innerText.includes('典型贡献'),
+      hasBlindSpot: el.innerText.includes('可能的盲点'),
+      hasEnvironment: el.innerText.includes('适合的环境'),
+    }));
+    const rows = [...document.querySelectorAll('#score-table tbody tr')].map((row) => ({
+      name: row.querySelector('.table-dimension')?.textContent.trim() ?? '',
+      score: Number(row.querySelector('.table-score strong')?.textContent),
+      meter: Number(row.querySelector('meter')?.value),
+    }));
+    const radarNames = [...document.querySelectorAll('#radar-chart .radar-name')].map((node) => node.textContent);
+    const radarScores = [...document.querySelectorAll('#radar-chart .radar-score')].map((node) => Number(node.textContent));
+    const cardsRects = [...document.querySelectorAll('#dimension-cards .result-dimension')].map((el) => {
+      const r = el.getBoundingClientRect();
+      return { left: r.left, right: r.right, width: r.width };
+    });
+    return {
+      title: document.getElementById('results-title')?.textContent,
+      summary: document.getElementById('result-summary')?.textContent ?? '',
+      meta: document.getElementById('result-meta')?.textContent ?? '',
+      cards,
+      rows,
+      radar: {
+        exists: Boolean(document.querySelector('#radar-chart svg[role=img]')),
+        dots: document.querySelectorAll('#radar-chart .radar-dot').length,
+        names: radarNames,
+        scores: radarScores,
+        desc: document.querySelector('#radar-chart desc')?.textContent ?? '',
+      },
+      disclaimers: {
+        interpretation: document.querySelector('.interpretation-card')?.innerText ?? '',
+        scientific: document.querySelector('.scientific-note')?.textContent ?? '',
+        scoreNote: document.querySelector('.score-note')?.textContent ?? '',
+      },
+      oldIdentitySelectors: document.querySelectorAll('#role-chip, #top-three, .role-card, #roles-grid').length,
+      oldLabelsPresent: /智多星|Belbin|实干家|外交家|协调员|推进者|监督员|凝聚者|完美主义者|专业师/.test(text),
+      horizontalOverflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+      bodyOverflowY: getComputedStyle(document.body).overflowY,
+      htmlOverflowY: getComputedStyle(document.documentElement).overflowY,
+      cardsWithinWidth: cardsRects.every((rect) => rect.left >= -1 && rect.right <= window.innerWidth + 1 && rect.width > 0),
+      storedStatus: JSON.parse(localStorage.getItem(${JSON.stringify(STORAGE_KEY)})).status,
+      storedCompletedAt: JSON.parse(localStorage.getItem(${JSON.stringify(STORAGE_KEY)})).completedAt,
+    };
+  })()`);
+  assert.equal(resultSnapshot.title, "你的协作风格画像");
+  assert.match(resultSnapshot.summary, /五个维度可以同时存在/);
+  assert.match(resultSnapshot.summary, /没有“属于哪一种”的答案/);
+  assert.match(resultSnapshot.meta, /30 题 · 5 个连续维度/);
+  assert.equal(resultSnapshot.cards.length, 5);
+  for (const card of resultSnapshot.cards) {
+    assert.equal(card.name, expectedNameById[card.id]);
+    assert.equal(card.score, expectedById[card.id]);
+    assert.equal(card.barValue, expectedById[card.id]);
+    assert.deepEqual(card.sections, ["典型贡献", "可能的盲点", "协作建议", "适合的环境"]);
+    assert.equal(card.hasCollab, true);
+    assert.equal(card.hasLowerNote, true);
+    assert.equal(card.hasContribution, true);
+    assert.equal(card.hasBlindSpot, true);
+    assert.equal(card.hasEnvironment, true);
+  }
+  assert.deepEqual(resultSnapshot.rows.map((row) => row.score), [92, 88, 71, 71, 63]);
+  assert.deepEqual(resultSnapshot.rows.map((row) => row.meter), [92, 88, 71, 71, 63]);
+  assert.deepEqual(resultSnapshot.rows.map((row) => row.name), ["协作联结", "审慎可靠", "好奇探索", "情绪稳定", "条理执行"]);
+  assert.equal(resultSnapshot.radar.exists, true);
+  assert.equal(resultSnapshot.radar.dots, 5);
+  assert.deepEqual(resultSnapshot.radar.names, DIMENSIONS.map((dimension) => dimension.name));
+  assert.deepEqual(resultSnapshot.radar.scores, DIMENSIONS.map((dimension) => expectedById[dimension.id]));
+  for (const dimension of DIMENSIONS) {
+    assert.match(resultSnapshot.radar.desc, new RegExp(`${dimension.name} ${expectedById[dimension.id]} 分`));
+  }
+  assert.match(resultSnapshot.disclaimers.interpretation, /这是本次自评的倾向，不是身份判决/);
+  assert.match(resultSnapshot.disclaimers.scoreNote, /分数仅反映本次自评的相对倾向，不是能力高低或人格定论。/);
+  assert.match(resultSnapshot.disclaimers.scientific, /未经本土心理测量学验证/);
+  assert.match(resultSnapshot.disclaimers.scientific, /不用于招聘、绩效或人事决策/);
+  assert.equal(resultSnapshot.oldIdentitySelectors, 0);
+  assert.equal(resultSnapshot.oldLabelsPresent, false);
+  assert.equal(resultSnapshot.horizontalOverflow, false);
+  assert.ok(!["hidden", "clip"].includes(resultSnapshot.bodyOverflowY));
+  assert.ok(!["hidden", "clip"].includes(resultSnapshot.htmlOverflowY));
+  assert.equal(resultSnapshot.cardsWithinWidth, true);
+  assert.equal(resultSnapshot.storedStatus, "complete");
+  assert.ok(resultSnapshot.storedCompletedAt);
+  await screenshot("results-desktop.png");
+
+  // JSON 与 PNG 下载。
   await evaluate("document.getElementById('download-json').click()");
   await evaluate("document.getElementById('download-png').click()");
-  const downloadDeadline = Date.now() + 12000;
+  const downloadDeadline = Date.now() + 15000;
   let downloadedFiles = [];
   while (Date.now() < downloadDeadline) {
     downloadedFiles = existsSync(downloadDir) ? readdirSync(downloadDir) : [];
@@ -377,35 +1041,61 @@ try {
   const pngFile = downloadedFiles.find((name) => name.endsWith(".png"));
   assert.ok(jsonFile, `未下载 JSON：${downloadedFiles.join(",")}`);
   assert.ok(pngFile, `未下载 PNG：${downloadedFiles.join(",")}`);
-  const exported = JSON.parse(readFileSync(join(downloadDir, jsonFile), "utf8"));
-  assert.equal(exported.schema, "team-role-lab-result/v1");
-  assert.equal(exported.scores.length, 9);
-  assert.equal(Object.keys(exported.answers).length, 45);
+  const exportedRaw = readFileSync(join(downloadDir, jsonFile), "utf8");
+  const exported = JSON.parse(exportedRaw);
+  assert.equal(exported.schema, "team-role-lab-result/v2");
+  assert.equal(exported.app.version, "2.0.0");
+  assert.equal(exported.scores.length, 5);
+  assert.equal(Object.keys(exported.answers).length, 30);
+  assert.deepEqual(exported.scores.map((entry) => entry.score), [92, 88, 71, 71, 63]);
+  assert.deepEqual(exported.scores.map((entry) => entry.name), ["协作联结", "审慎可靠", "好奇探索", "情绪稳定", "条理执行"]);
+  assert.deepEqual(ITEMS.map((item) => exported.answers[item.id]), ANSWER_PLAN);
+  assert.doesNotMatch(exportedRaw, /Belbin|智多星|外交家|协调员|推进者|监督员|凝聚者|实干家|完美主义者|专业师/);
+  for (const score of exported.scores) {
+    assert.equal(Object.hasOwn(score, "role"), false);
+    assert.equal(Object.hasOwn(score, "code"), false);
+  }
+  assert.match(exported.method.disclaimer, /未经本土心理测量学验证/);
   const pngBytes = readFileSync(join(downloadDir, pngFile));
   assert.deepEqual([...pngBytes.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
-  assert.ok(pngBytes.length > 10000);
+  assert.ok(pngBytes.length > 10000, `PNG 过小：${pngBytes.length}`);
 
-  await cdp.send("Emulation.setEmulatedMedia", { media: "print" });
+  // 打印样式隐藏操作区但保留结果与声明。
+  await cdp.send("Emulation.setEmulatedMedia", { media: "print", features: [] });
   const printSnapshot = await evaluate(`({
     actionsHidden: getComputedStyle(document.querySelector('.results-actions.no-print')).display === 'none',
-    resultsVisible: getComputedStyle(document.getElementById('view-results')).display !== 'none'
+    bottomActionsHidden: getComputedStyle(document.querySelector('.results-actions-bottom.no-print')).display === 'none',
+    resultsVisible: getComputedStyle(document.getElementById('view-results')).display !== 'none',
+    interpretationVisible: getComputedStyle(document.querySelector('.interpretation-card')).display !== 'none',
   })`);
-  assert.deepEqual(printSnapshot, { actionsHidden: true, resultsVisible: true });
-  await cdp.send("Emulation.setEmulatedMedia", { media: "screen" });
+  assert.deepEqual(printSnapshot, {
+    actionsHidden: true,
+    bottomActionsHidden: true,
+    resultsVisible: true,
+    interpretationVisible: true,
+  });
+  await cdp.send("Emulation.setEmulatedMedia", { media: "screen", features: [] });
 
-  const retakeCancel = await evaluate(`(() => {
+  // 重新测评 / 清空取消不改变数据。
+  const cancelSnapshot = await evaluate(`(() => {
     window.confirm = () => false;
     document.getElementById('retake-assessment').click();
-    return { resultsVisible: !document.getElementById('view-results').hidden, stored: Boolean(localStorage.getItem('team-role-lab:v1')) };
-  })()`);
-  assert.deepEqual(retakeCancel, { resultsVisible: true, stored: true });
-  const clearCancel = await evaluate(`(() => {
-    window.confirm = () => false;
+    const afterRetake = {
+      resultsVisible: !document.getElementById('view-results').hidden,
+      stored: JSON.parse(localStorage.getItem(${JSON.stringify(STORAGE_KEY)})).status,
+    };
     document.getElementById('clear-from-results').click();
-    return { resultsVisible: !document.getElementById('view-results').hidden, stored: Boolean(localStorage.getItem('team-role-lab:v1')) };
+    const afterClear = {
+      resultsVisible: !document.getElementById('view-results').hidden,
+      v2: Boolean(localStorage.getItem(${JSON.stringify(STORAGE_KEY)})),
+      v1: Boolean(localStorage.getItem(${JSON.stringify(LEGACY_KEY)})),
+    };
+    return { afterRetake, afterClear };
   })()`);
-  assert.deepEqual(clearCancel, { resultsVisible: true, stored: true });
+  assert.deepEqual(cancelSnapshot.afterRetake, { resultsVisible: true, stored: "complete" });
+  assert.deepEqual(cancelSnapshot.afterClear, { resultsVisible: true, v2: true, v1: false });
 
+  // 375px 移动端结果页：可纵向滚动、无横向溢出、内容可达。
   await cdp.send("Emulation.setDeviceMetricsOverride", {
     width: 375,
     height: 812,
@@ -413,36 +1103,265 @@ try {
     mobile: true,
   });
   await reload();
-  await waitUntil("!document.getElementById('view-results').hidden");
-  assert.equal(await evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"), true);
-  const resultsMobileScreenshot = await screenshot("results-mobile.png", true);
+  await waitUntil("document.readyState === 'complete' && !document.getElementById('view-results').hidden");
+  await waitUntil("document.querySelectorAll('#dimension-cards .result-dimension').length === 5");
+  await sleep(460);
+  const mobileResults = await evaluate(`(() => {
+    const doc = document.documentElement;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    const rect = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
+    const cards = [...document.querySelectorAll('#dimension-cards .result-dimension')].map(rect);
+    const actions = [...document.querySelectorAll('.results-actions.no-print .button')].map(rect);
+    const table = rect(document.querySelector('#score-table table'));
+    const scrollHeight = doc.scrollHeight;
+    window.scrollTo({ top: scrollHeight, behavior: 'instant' });
+    const scrolledY = window.scrollY;
+    const footer = document.querySelector('.site-footer').getBoundingClientRect();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    return {
+      innerWidth: vw,
+      innerHeight: vh,
+      scrollWidth: doc.scrollWidth,
+      scrollHeight,
+      htmlOverflowX: getComputedStyle(doc).overflowX,
+      htmlOverflowY: getComputedStyle(doc).overflowY,
+      bodyOverflowX: getComputedStyle(document.body).overflowX,
+      bodyOverflowY: getComputedStyle(document.body).overflowY,
+      cardsCount: cards.length,
+      cardsWithin: cards.every((r) => r.left >= -1 && r.right <= vw + 1 && r.width > 0),
+      actionsWithin: actions.length >= 4 && actions.every((r) => r.left >= -1 && r.right <= vw + 1 && r.width > 0),
+      tableRight: table.right,
+      tableLeft: table.left,
+      scrollable: scrollHeight > vh && scrolledY > 0,
+      footerReachable: footer.bottom <= vh + 1 && footer.top >= -1,
+    };
+  })()`);
+  assert.ok(mobileResults.scrollWidth <= mobileResults.innerWidth + 1, `移动端结果页横向溢出 ${mobileResults.scrollWidth} > ${mobileResults.innerWidth}`);
+  assert.ok(!["hidden", "clip"].includes(mobileResults.htmlOverflowY) && !["hidden", "clip"].includes(mobileResults.bodyOverflowY));
+  assert.ok(!["hidden", "clip"].includes(mobileResults.htmlOverflowX) && !["hidden", "clip"].includes(mobileResults.bodyOverflowX));
+  assert.equal(mobileResults.cardsWithin, true);
+  assert.equal(mobileResults.actionsWithin, true);
+  assert.ok(mobileResults.tableLeft >= -1 && mobileResults.tableRight <= mobileResults.innerWidth + 1, "移动端分数表超出视口");
+  assert.equal(mobileResults.scrollable, true);
+  assert.equal(mobileResults.footerReachable, true);
+  await screenshot("results-mobile.png");
 
-  await evaluate(`(() => {
+  // 回到桌面完成清空确认，验证只删除本应用键。
+  await cdp.send("Emulation.setDeviceMetricsOverride", {
+    width: 1440,
+    height: 1000,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await reload();
+  await waitUntil("document.readyState === 'complete' && !document.getElementById('view-results').hidden");
+  await sleep(300);
+  const cleared = await evaluate(`(() => {
+    localStorage.setItem('unrelated-app-key', 'keep-me');
     window.confirm = () => true;
     document.getElementById('clear-from-results').click();
+    return {
+      introVisible: !document.getElementById('view-intro').hidden,
+      resultsHidden: document.getElementById('view-results').hidden,
+      alertText: document.getElementById('storage-alert-text').textContent,
+      alertHidden: document.getElementById('storage-alert').hidden,
+      v2: localStorage.getItem(${JSON.stringify(STORAGE_KEY)}),
+      v1: localStorage.getItem(${JSON.stringify(LEGACY_KEY)}),
+      other: localStorage.getItem('unrelated-app-key'),
+      primary: document.getElementById('primary-action').textContent,
+      localTitle: document.getElementById('local-state-title').textContent,
+    };
   })()`);
-  await waitUntil("!document.getElementById('view-intro').hidden && localStorage.getItem('team-role-lab:v1') === null");
-  assert.match(await evaluate("document.getElementById('storage-alert-text').textContent"), /本地数据已清空/);
+  assert.deepEqual(cleared, {
+    introVisible: true,
+    resultsHidden: true,
+    alertText: "本地数据已清空。",
+    alertHidden: false,
+    v2: null,
+    v1: null,
+    other: "keep-me",
+    primary: "开始测评",
+    localTitle: "本机还没有测评记录",
+  });
 
-  await evaluate("localStorage.setItem('team-role-lab:v1', '{broken')");
+  // 损坏的 v2 数据安全回退。
+  await evaluate(`localStorage.setItem(${JSON.stringify(STORAGE_KEY)}, '{broken')`);
   await reload();
-  await waitUntil("!document.getElementById('view-intro').hidden && !document.getElementById('storage-alert').hidden");
-  const corruptSnapshot = await evaluate(`({
-    alert: document.getElementById('storage-alert-text').textContent,
+  await waitUntil("document.readyState === 'complete' && !document.getElementById('view-intro').hidden && !document.getElementById('storage-alert').hidden");
+  const corrupt = await evaluate(`({
+    alertText: document.getElementById('storage-alert-text').textContent,
+    localTitle: document.getElementById('local-state-title').textContent,
     primary: document.getElementById('primary-action').textContent,
-    summary: document.getElementById('local-state-title').textContent
+    secondaryHidden: document.getElementById('secondary-action').hidden,
+    storedRaw: localStorage.getItem(${JSON.stringify(STORAGE_KEY)}),
+    oldLabels: /智多星|Belbin|实干家|外交家|协调员|推进者|监督员|凝聚者|完美主义者|专业师/.test(document.body.innerText),
   })`);
-  assert.match(corruptSnapshot.alert, /损坏的旧草稿/);
-  assert.equal(corruptSnapshot.primary, "开始测评");
-  assert.match(corruptSnapshot.summary, /无法读取/);
-  assert.equal(await evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"), true);
-  const introMobileScreenshot = await screenshot("intro-mobile.png", true);
+  assert.match(corrupt.alertText, /损坏的本地草稿/);
+  assert.equal(corrupt.localTitle, "发现无法读取的旧数据");
+  assert.equal(corrupt.primary, "开始测评");
+  assert.equal(corrupt.secondaryHidden, false);
+  assert.equal(corrupt.storedRaw, "{broken");
+  assert.equal(corrupt.oldLabels, false);
 
-  await evaluate("document.getElementById('primary-action').click()");
-  await waitUntil("!document.getElementById('view-assessment').hidden");
-  await waitUntil("document.getElementById('storage-alert').hidden");
-  assert.equal(await evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"), true);
-  const assessmentMobileScreenshot = await screenshot("assessment-mobile.png", true);
+  // 旧版 v1 数据只提示重新测评，不迁移旧答案。
+  await evaluate(`(() => {
+    localStorage.removeItem(${JSON.stringify(STORAGE_KEY)});
+    localStorage.setItem(${JSON.stringify(LEGACY_KEY)}, JSON.stringify({ version: 1, status: 'complete', answers: { 'pl-1': 5 }, currentIndex: 44, completedAt: '2026-12-20T10:00:00.000Z' }));
+  })()`);
+  await reload();
+  await waitUntil("document.readyState === 'complete' && !document.getElementById('view-intro').hidden && !document.getElementById('storage-alert').hidden");
+  const legacy = await evaluate(`({
+    alertText: document.getElementById('storage-alert-text').textContent,
+    localTitle: document.getElementById('local-state-title').textContent,
+    primary: document.getElementById('primary-action').textContent,
+    secondaryHidden: document.getElementById('secondary-action').hidden,
+    v2: localStorage.getItem(${JSON.stringify(STORAGE_KEY)}),
+    v1: Boolean(localStorage.getItem(${JSON.stringify(LEGACY_KEY)})),
+  })`);
+  assert.match(legacy.alertText, /上一版九角色测评记录/);
+  assert.match(legacy.alertText, /请重新测评/);
+  assert.equal(legacy.localTitle, "发现上一版测评记录");
+  assert.equal(legacy.primary, "开始测评");
+  assert.equal(legacy.secondaryHidden, false);
+  assert.equal(legacy.v2, null);
+  assert.equal(legacy.v1, true);
+
+  // 清空测试键并切换到 375px，验证介绍页与答题页自然滚动、无横向溢出、触控尺寸与自动跳题。
+  await evaluate("localStorage.clear()");
+  await cdp.send("Emulation.setDeviceMetricsOverride", {
+    width: 375,
+    height: 812,
+    deviceScaleFactor: 2,
+    mobile: true,
+  });
+  await reload();
+  await waitUntil("document.readyState === 'complete' && !document.getElementById('view-intro').hidden && document.getElementById('storage-alert').hidden");
+  await sleep(460);
+  const mobileIntro = await evaluate(`(() => {
+    const doc = document.documentElement;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const hero = document.querySelector('.hero').getBoundingClientRect();
+    const cards = [...document.querySelectorAll('#dimensions-grid .dimension-card')].map((el) => el.getBoundingClientRect());
+    const scrollHeight = doc.scrollHeight;
+    window.scrollTo({ top: scrollHeight, behavior: 'instant' });
+    const scrolledY = window.scrollY;
+    const footer = document.querySelector('.site-footer').getBoundingClientRect();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    return {
+      vw, vh, scrollWidth: doc.scrollWidth, scrollHeight,
+      htmlOverflowY: getComputedStyle(doc).overflowY,
+      bodyOverflowY: getComputedStyle(document.body).overflowY,
+      cardsCount: cards.length,
+      cardsWithin: cards.every((r) => r.left >= -1 && r.right <= vw + 1),
+      heroWithin: hero.left >= -1 && hero.right <= vw + 1,
+      scrollable: scrollHeight > vh && scrolledY > 0,
+      footerReachable: footer.bottom <= vh + 1 && footer.top >= -1,
+    };
+  })()`);
+  assert.ok(mobileIntro.scrollWidth <= mobileIntro.vw + 1, `移动端介绍页横向溢出 ${mobileIntro.scrollWidth} > ${mobileIntro.vw}`);
+  assert.ok(!["hidden", "clip"].includes(mobileIntro.htmlOverflowY) && !["hidden", "clip"].includes(mobileIntro.bodyOverflowY));
+  assert.equal(mobileIntro.cardsCount, 5);
+  assert.equal(mobileIntro.cardsWithin, true);
+  assert.equal(mobileIntro.heroWithin, true);
+  assert.equal(mobileIntro.scrollable, true);
+  assert.equal(mobileIntro.footerReachable, true);
+  await screenshot("intro-mobile.png");
+
+  await evaluate("window.scrollTo({ top: 0, behavior: 'instant' }); document.getElementById('primary-action').click()");
+  await waitUntil("!document.getElementById('view-assessment').hidden && document.querySelectorAll('#question-nav button').length === 30");
+  await sleep(500);
+  await resetScroll();
+  const mobileAssessment = await evaluate(`(() => {
+    const doc = document.documentElement;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const pageHeight = doc.scrollHeight;
+    const options = [...document.querySelectorAll('#answer-options .likert-option')].map((el) => {
+      const r = el.getBoundingClientRect();
+      return { left: r.left, right: r.right, width: r.width, height: r.height };
+    });
+    const panel = document.querySelector('.question-panel').getBoundingClientRect();
+    const nextBtn = document.getElementById('next-question');
+    nextBtn.scrollIntoView({ block: 'center', behavior: 'instant' });
+    const nextRect = nextBtn.getBoundingClientRect();
+    const nextTarget = document.elementFromPoint(nextRect.left + nextRect.width / 2, nextRect.top + nextRect.height / 2);
+    const nextHit = Boolean(nextTarget && (nextTarget === nextBtn || nextBtn.contains(nextTarget) || nextTarget.contains(nextBtn)));
+    window.scrollTo({ top: doc.scrollHeight, behavior: 'instant' });
+    const maxScroll = window.scrollY;
+    const footer = document.querySelector('.site-footer').getBoundingClientRect();
+    const footerReachable = footer.bottom <= vh + 1 && footer.top >= -1;
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    return {
+      vw, vh,
+      scrollWidth: doc.scrollWidth,
+      pageHeight,
+      htmlOverflowY: getComputedStyle(doc).overflowY,
+      bodyOverflowY: getComputedStyle(document.body).overflowY,
+      htmlOverflowX: getComputedStyle(doc).overflowX,
+      bodyOverflowX: getComputedStyle(document.body).overflowX,
+      options,
+      panelWithin: panel.left >= -1 && panel.right <= vw + 1,
+      nextWithin: nextRect.top >= 0 && nextRect.bottom <= vh + 1 && nextRect.left >= 0 && nextRect.right <= vw + 1,
+      nextHeight: nextRect.height,
+      nextHit,
+      maxScroll,
+      footerReachable,
+    };
+  })()`);
+  assert.ok(mobileAssessment.scrollWidth <= mobileAssessment.vw + 1, `移动端答题页横向溢出 ${mobileAssessment.scrollWidth} > ${mobileAssessment.vw}`);
+  assert.ok(!["hidden", "clip"].includes(mobileAssessment.htmlOverflowY) && !["hidden", "clip"].includes(mobileAssessment.bodyOverflowY));
+  assert.ok(!["hidden", "clip"].includes(mobileAssessment.htmlOverflowX) && !["hidden", "clip"].includes(mobileAssessment.bodyOverflowX));
+  assert.equal(mobileAssessment.options.length, 5);
+  for (const option of mobileAssessment.options) {
+    assert.ok(option.left >= -1 && option.right <= mobileAssessment.vw + 1, `移动端选项超出视口：${JSON.stringify(option)}`);
+    assert.ok(option.height >= 44, `移动端选项高度不足 44px：${option.height}`);
+  }
+  assert.equal(mobileAssessment.panelWithin, true);
+  assert.equal(mobileAssessment.nextWithin, true);
+  assert.ok(mobileAssessment.nextHeight >= 44, `移动端下一题按钮高度不足 44px：${mobileAssessment.nextHeight}`);
+  assert.equal(mobileAssessment.nextHit, true);
+  assert.ok(mobileAssessment.pageHeight > mobileAssessment.vh && mobileAssessment.maxScroll > 0, "移动端答题页应允许自然纵向滚动");
+  assert.equal(mobileAssessment.footerReachable, true);
+
+  // 移动端真实点击选项仍自动跳题。
+  await clickOptionByMouse(4);
+  await waitUntil("document.getElementById('question-position').textContent === '第 2 / 30 题'", 3000);
+  await waitUntil("document.activeElement?.id === 'question-legend'");
+  await sleep(150);
+
+  // prefers-reduced-motion 下缩短延迟。
+  await cdp.send("Emulation.setEmulatedMedia", {
+    media: "",
+    features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+  });
+  await sleep(40);
+  await installAdvanceProbe(3, 0);
+  await evaluate("document.querySelectorAll('#answer-options .likert-option')[1].click()");
+  await waitUntil("document.getElementById('question-position').textContent === '第 3 / 30 题'", 2000);
+  await waitUntil("document.activeElement?.id === 'question-legend'");
+  const probeReduced = await readProbe();
+  assert.ok(probeReduced.delayMs !== null, "未记录到减少动态效果延迟");
+  assert.ok(probeReduced.delayMs >= 40 && probeReduced.delayMs <= 260, `减少动态效果延迟异常：${probeReduced.delayMs}ms`);
+  assert.ok(probeReduced.delayMs < probeQ1.delayMs, "减少动态效果应缩短自动跳题延迟");
+  await cdp.send("Emulation.setEmulatedMedia", { media: "", features: [] });
+  const mobileAdvance = await evaluate(`(() => {
+    const draft = JSON.parse(localStorage.getItem(${JSON.stringify(STORAGE_KEY)}));
+    return {
+      answered: document.getElementById('answered-count').textContent,
+      currentIndex: draft.currentIndex,
+      answers: draft.answers,
+    };
+  })()`);
+  assert.equal(mobileAdvance.currentIndex, 2);
+  assert.match(mobileAdvance.answered, /^2 \/ 30/);
+  assert.equal(mobileAdvance.answers[ITEMS[0].id], 4);
+  assert.equal(mobileAdvance.answers[ITEMS[1].id], 2);
+  await resetScroll();
+  await sleep(460);
+  await screenshot("assessment-mobile.png");
 
   const externalRequests = requests.filter((url) => {
     if (url.startsWith("data:") || url.startsWith("blob:")) return false;
@@ -452,9 +1371,9 @@ try {
       return false;
     }
   });
-  assert.deepEqual(externalRequests, []);
-  assert.deepEqual(runtimeErrors, []);
-  assert.deepEqual(logErrors, []);
+  assert.deepEqual(externalRequests, [], `出现外部网络请求：${externalRequests.join(", ")}`);
+  assert.deepEqual(runtimeErrors, [], `运行时异常：${runtimeErrors.join(" | ")}`);
+  assert.deepEqual(logErrors, [], `浏览器错误日志：${logErrors.join(" | ")}`);
 
   const elapsedMs = Date.now() - startedAt;
   assert.ok(elapsedMs < 10 * 60 * 1000, "自动化主流程超过 10 分钟");
@@ -464,32 +1383,77 @@ try {
     origin,
     baseUrl,
     elapsedMs,
-    questionsAnswered: 45,
-    scores: resultsSnapshot.meterValues,
-    topThree: resultsSnapshot.topThree,
-    downloads: { jsonFile, pngBytes: pngBytes.length },
+    model: {
+      dimensions: DIMENSIONS.map((dimension) => ({ id: dimension.id, name: dimension.name })),
+      itemCount: ITEMS.length,
+      storageKey: STORAGE_KEY,
+      legacyKey: LEGACY_KEY,
+    },
+    autoAdvance: {
+      normalDelayMs: probeQ1.delayMs,
+      midFeedback: probeQ1.midFeedback,
+      reducedDelayMs: probeReduced.delayMs,
+    },
+    expectedScores: expectedResult.ranked.map((entry) => ({ id: entry.id, name: entry.name, score: entry.score })),
+    downloads: {
+      jsonFile,
+      jsonBytes: exportedRaw.length,
+      pngFile,
+      pngBytes: pngBytes.length,
+    },
+    viewportChecks,
+    mobile: {
+      results: {
+        width: mobileResults.innerWidth,
+        height: mobileResults.innerHeight,
+        scrollWidth: mobileResults.scrollWidth,
+        scrollHeight: mobileResults.scrollHeight,
+        scrollable: mobileResults.scrollable,
+        footerReachable: mobileResults.footerReachable,
+      },
+      intro: {
+        width: mobileIntro.vw,
+        height: mobileIntro.vh,
+        scrollWidth: mobileIntro.scrollWidth,
+        scrollHeight: mobileIntro.scrollHeight,
+        scrollable: mobileIntro.scrollable,
+      },
+      assessment: {
+        width: mobileAssessment.vw,
+        height: mobileAssessment.vh,
+        scrollWidth: mobileAssessment.scrollWidth,
+        pageHeight: mobileAssessment.pageHeight,
+        nextHeight: mobileAssessment.nextHeight,
+        footerReachable: mobileAssessment.footerReachable,
+        autoAdvanceAnswers: mobileAdvance.answers,
+      },
+    },
+    compatibility: {
+      corruptFallback: corrupt.alertText,
+      legacyFallback: legacy.alertText,
+      clearPreservedUnrelatedKey: cleared.other,
+    },
     network: {
       requestCount: requests.length,
       externalRequests,
     },
-    screenshots: [
-      introScreenshot,
-      resultsScreenshot,
-      resultsMobileScreenshot,
-      introMobileScreenshot,
-      assessmentMobileScreenshot,
-    ],
+    screenshots,
     checks: [
-      "desktop intro metadata and zero external resources",
-      "incomplete submission rejected and focused on first radio",
-      "45-question completion with mid-flow reload recovery",
-      "top three, radar SVG, nine-row scores and stable tie order",
-      "JSON and Canvas PNG downloads",
-      "print media hides controls and keeps results",
-      "retake and clear cancellation preserve saved data",
-      "375px intro/assessment/results without horizontal overflow",
-      "corrupt localStorage warning and blank fallback",
-      "clear confirmation removes local storage",
+      "intro metadata, five neutral dimensions, science boundary and zero external resources",
+      "empty submission rejected and first radio focused",
+      "last question never auto-submits; incomplete submit relocates to first unanswered",
+      "mouse change auto-advance with visible ~300ms feedback, legend focus and saved progress",
+      "keyboard Space change auto-advance",
+      "manual previous cancels pending advance; rapid re-selection advances once",
+      "editing an answered question still auto-advances and updates storage",
+      "mid-flow reload restores draft, answers and current index",
+      "1366×768 / 1280×720 / 1440×900 / 1280×650: all 30 items and completion prompt fit one screen, controls within viewport and hit-testable",
+      "neutral five-dimension result page, radar SVG, full score table and required disclaimers",
+      "JSON v2 and Canvas PNG downloads valid; print styles keep results",
+      "retake/clear cancellation preserves data; confirmed clear removes only app keys",
+      "corrupt v2 and legacy v1 localStorage fall back safely without migration",
+      "375×812 mobile: no horizontal overflow, natural vertical scroll, ≥44px controls, auto-advance and reduced-motion delay",
+      "zero external network requests and zero runtime/log errors",
     ],
   };
   writeFileSync(join(outputDir, "report.json"), JSON.stringify(report, null, 2));
@@ -503,4 +1467,3 @@ try {
 }
 
 process.exit(chromeExit ?? 0);
-

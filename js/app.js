@@ -1,5 +1,5 @@
 // 页面状态、交互编排与无障碍焦点；所有评分和导出都在浏览器本地完成。
-import { ITEMS, LIKERT_LABELS, ROLE_BY_ID, ROLES } from "./roles.js";
+import { DIMENSIONS, ITEMS, LIKERT_LABELS } from "./dimensions.js";
 import { findFirstInvalidItemId, scoreAssessment, validateAnswers } from "./scoring.js";
 import { planAnswerAdvance } from "./navigation.js";
 import {
@@ -38,7 +38,7 @@ const dom = {
   clearFromIntro: byId("clear-from-intro"),
   localStateTitle: byId("local-state-title"),
   localStateCopy: byId("local-state-copy"),
-  rolesGrid: byId("roles-grid"),
+  dimensionsGrid: byId("dimensions-grid"),
   navIntro: byId("nav-intro"),
   navPrivacy: byId("nav-privacy"),
   brandLink: byId("brand-link"),
@@ -46,7 +46,7 @@ const dom = {
   answeredCount: byId("answered-count"),
   progressPercent: byId("progress-percent"),
   questionNav: byId("question-nav"),
-  roleChip: byId("role-chip"),
+  contextChip: byId("context-chip"),
   questionPosition: byId("question-position"),
   questionForm: byId("question-form"),
   formError: byId("form-error"),
@@ -61,7 +61,7 @@ const dom = {
   resultSummary: byId("result-summary"),
   resultMeta: byId("result-meta"),
   resultStorageNote: byId("result-storage-note"),
-  topThree: byId("top-three"),
+  dimensionCards: byId("dimension-cards"),
   radarChart: byId("radar-chart"),
   scoreTable: byId("score-table"),
   downloadPng: byId("download-png"),
@@ -74,9 +74,10 @@ const dom = {
 };
 
 const ISSUE_COPY = {
-  "invalid-json": "检测到一份损坏的旧草稿，已安全回退为空白状态。",
-  "unsupported-version": "检测到旧版本的本地数据，当前版本不会读取它。",
+  "invalid-json": "检测到一份损坏的本地草稿，已安全回退为空白状态。",
+  "unsupported-version": "检测到旧版本格式的本地数据，当前版本不会读取。题库与维度已更新，请重新测评。",
   "invalid-data": "检测到无法验证的本地数据，已安全回退为空白状态。",
+  "legacy-version": "检测到上一版九角色测评记录；题库和五维模型已更新，旧答案不会套用到新题目，请重新测评。",
   "storage-unavailable": "浏览器阻止了本地存储；本次仍可使用，但刷新或关闭后可能无法恢复。",
 };
 
@@ -172,30 +173,33 @@ function isResultReady() {
   );
 }
 
-function renderRoles() {
-  dom.rolesGrid.innerHTML = ROLES.map((role, index) => `
-    <article class="role-card role-${role.id.toLowerCase()}">
-      <div class="role-card-top">
-        <span class="role-code">${role.code}</span>
-        <span class="role-index">${String(index + 1).padStart(2, "0")}</span>
+function renderDimensions() {
+  dom.dimensionsGrid.innerHTML = DIMENSIONS.map((dimension, index) => `
+    <article class="dimension-card intro-dimension dimension-${dimension.id}">
+      <div class="dimension-card-top">
+        <span class="dimension-dot"></span>
+        <span class="dimension-index">${String(index + 1).padStart(2, "0")}</span>
       </div>
-      <h3>${role.name}</h3>
-      <p class="role-focus">${role.focus}</p>
-      <p>${role.summary}</p>
+      <h3>${dimension.name}</h3>
+      <p class="dimension-focus">${dimension.focus}</p>
+      <p>${dimension.summary}</p>
     </article>
   `).join("");
 }
 
 function renderIntroState() {
-  if (storageIssue && storageIssue !== "storage-unavailable") {
+  if (storageIssue === "legacy-version") {
+    dom.localStateTitle.textContent = "发现上一版测评记录";
+    dom.localStateCopy.textContent = "题库与结果已升级为五维连续画像；旧版答案不会套用到新题目，请重新测评。";
+  } else if (storageIssue && storageIssue !== "storage-unavailable") {
     dom.localStateTitle.textContent = "发现无法读取的旧数据";
     dom.localStateCopy.textContent = "应用没有载入它，也没有把它猜成默认答案。你可以开始一份新测评。";
   } else if (memoryOnly) {
     dom.localStateTitle.textContent = "本地存储当前不可用";
     dom.localStateCopy.textContent = "你仍然可以完成测评和导出结果，但刷新或关闭后可能无法恢复。";
   } else if (isResultReady()) {
-    dom.localStateTitle.textContent = `上次测评完成于 ${formatDateTime(draft.completedAt)}`;
-    dom.localStateCopy.textContent = "结果仍保存在这个浏览器中，可随时打开、重新计算或导出。";
+    dom.localStateTitle.textContent = `上次自评完成于 ${formatDateTime(draft.completedAt)}`;
+    dom.localStateCopy.textContent = "五个维度的结果仍保存在这个浏览器中，可随时打开、重新计算或导出。";
   } else if (draft) {
     dom.localStateTitle.textContent = `已恢复上次草稿 · ${answeredCount()} / ${ITEMS.length} 题`;
     dom.localStateCopy.textContent = `上次停在第 ${draft.currentIndex + 1} 题。继续后会从原位置接着作答。`;
@@ -204,7 +208,7 @@ function renderIntroState() {
     dom.localStateCopy.textContent = "开始后，草稿会自动保存在当前浏览器，刷新页面也能接着答。";
   }
 
-  const hasSavedState = Boolean(draft) || (storageIssue && storageIssue !== "storage-unavailable");
+  const hasSavedState = Boolean(draft) || Boolean(storageIssue && storageIssue !== "storage-unavailable");
   if (isResultReady()) {
     dom.primaryAction.textContent = "查看上次结果";
     dom.bottomStart.textContent = "查看上次结果";
@@ -325,6 +329,7 @@ function clearAdvanceFeedback() {
   dom.advanceFeedback.textContent = "";
   dom.answerOptions.classList.remove("is-advancing");
   dom.submitPrimary.classList.remove("submit-ready");
+  dom.nextQuestion.classList.remove("submit-ready");
 }
 
 function cancelPendingAdvance() {
@@ -340,21 +345,21 @@ function showCompletionPrompt(saved) {
   const validation = validateAnswers(draft.answers);
   let message;
   if (validation.valid) {
-    message = saved
-      ? `全部 ${ITEMS.length} 题已答完，可以提交测评。`
-      : `全部 ${ITEMS.length} 题已答完，可以提交测评；本次仅保留在当前页面。`;
+    message = `全部 ${ITEMS.length} 题已答完，请点击“检查并查看结果”提交。`;
+    if (!saved) message += " 本次仅保留在当前页面。";
   } else {
     const invalidCount = new Set([
       ...validation.missingIds,
       ...validation.invalidIds,
       ...validation.unknownIds,
     ]).size;
-    message = `最后一题已记录。还有 ${invalidCount} 道题未答，可直接提交定位并补答。`;
+    message = `最后一题已记录。还有 ${invalidCount} 道题未答或无效，可直接提交定位并补答。`;
     if (!saved) message += " 本次仅保留在当前页面。";
   }
   dom.advanceFeedback.hidden = false;
   dom.advanceFeedback.textContent = message;
   dom.submitPrimary.classList.add("submit-ready");
+  dom.nextQuestion.classList.add("submit-ready");
   announce(message);
 }
 
@@ -398,10 +403,7 @@ function renderQuestion(options = {}) {
     draft.currentIndex = 0;
   }
   const item = ITEMS[draft.currentIndex];
-  const role = ROLE_BY_ID[item.roleId];
-
-  dom.roleChip.className = `role-chip role-${role.id.toLowerCase()}`;
-  dom.roleChip.textContent = `${role.code} · ${role.name} / ${role.focus}`;
+  dom.contextChip.textContent = "通用日常自述 · 无职业预设";
   dom.questionPosition.textContent = `第 ${draft.currentIndex + 1} / ${ITEMS.length} 题`;
   dom.questionLegend.textContent = item.text;
   dom.answerOptions.innerHTML = [1, 2, 3, 4, 5].map((value) => {
@@ -552,48 +554,47 @@ function submitAssessment() {
 }
 
 function radarMarkup(result) {
-  const centerX = 300;
-  const centerY = 226;
-  const radius = 142;
+  const entries = DIMENSIONS.map((dimension) => result.byDimension[dimension.id]);
+  const centerX = 320;
+  const centerY = 222;
+  const radius = 136;
   const point = (index, scale) => {
-    const angle = -Math.PI / 2 + (index * Math.PI * 2) / result.ranked.length;
+    const angle = -Math.PI / 2 + (index * Math.PI * 2) / entries.length;
     return [
       centerX + Math.cos(angle) * radius * scale,
       centerY + Math.sin(angle) * radius * scale,
     ];
   };
-  const points = (scaleFor) => result.ranked.map((entry, index) => {
+  const points = (scaleFor) => entries.map((entry, index) => {
     const [x, y] = point(index, scaleFor(entry));
     return `${x.toFixed(1)},${y.toFixed(1)}`;
   }).join(" ");
   const rings = [0.2, 0.4, 0.6, 0.8, 1].map((scale) => (
     `<polygon class="radar-grid${scale === 1 ? " outer" : ""}" points="${points(() => scale)}"></polygon>`
   )).join("");
-  const axes = result.ranked.map((_, index) => {
+  const axes = entries.map((_, index) => {
     const [x, y] = point(index, 1);
     return `<line class="radar-axis" x1="${centerX}" y1="${centerY}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}"></line>`;
   }).join("");
   const area = `<polygon class="radar-area" points="${points((entry) => Math.max(0.04, entry.score / 100))}"></polygon>`;
-  const dots = result.ranked.map((entry, index) => {
+  const dots = entries.map((entry, index) => {
     const [x, y] = point(index, Math.max(0.04, entry.score / 100));
-    return `<circle class="radar-dot role-${entry.id.toLowerCase()}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5"></circle>`;
+    return `<circle class="radar-dot dimension-${entry.id}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="6"></circle>`;
   }).join("");
-  const labels = result.ranked.map((entry, index) => {
-    const [x, y] = point(index, 1.25);
-    const angle = -Math.PI / 2 + (index * Math.PI * 2) / result.ranked.length;
-    const anchor = Math.cos(angle) > 0.28 ? "start" : Math.cos(angle) < -0.28 ? "end" : "middle";
+  const labels = entries.map((entry, index) => {
+    const [x, y] = point(index, 1.3);
     return `
-      <text class="radar-label role-${entry.id.toLowerCase()}" x="${x.toFixed(1)}" y="${(y - 2).toFixed(1)}" text-anchor="${anchor}">
-        <tspan class="radar-code">${entry.code}</tspan>
-        <tspan class="radar-name" x="${x.toFixed(1)}" dy="16">${entry.name} ${entry.score}</tspan>
+      <text class="radar-label dimension-${entry.id}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle">
+        <tspan class="radar-name" x="${x.toFixed(1)}" dy="0">${entry.name}</tspan>
+        <tspan class="radar-score" x="${x.toFixed(1)}" dy="18">${entry.score}</tspan>
       </text>
     `;
   }).join("");
 
   return `
-    <svg class="radar-svg" viewBox="0 0 600 452" role="img" aria-labelledby="radar-title radar-desc">
-      <title id="radar-title">九种团队角色得分雷达图</title>
-      <desc id="radar-desc">${result.ranked.map((entry) => `${entry.name} ${entry.score} 分`).join("，")}。</desc>
+    <svg class="radar-svg" viewBox="0 0 640 464" role="img" aria-labelledby="radar-title radar-desc">
+      <title id="radar-title">五个连续维度的本次自评雷达图</title>
+      <desc id="radar-desc">${entries.map((entry) => `${entry.name} ${entry.score} 分`).join("，")}。</desc>
       <g aria-hidden="true">
         ${rings}${axes}${area}${dots}${labels}
       </g>
@@ -601,57 +602,28 @@ function radarMarkup(result) {
   `;
 }
 
-function renderTopThree(result) {
-  return result.ranked.slice(0, 3).map((entry, index) => `
-    <article class="top-role-card role-${entry.id.toLowerCase()}">
-      <div class="top-role-head">
-        <span class="rank-label">TOP ${String(index + 1).padStart(2, "0")}</span>
-        <span class="role-code">${entry.code}</span>
-      </div>
-      <div class="top-role-score">
-        <div>
-          <h3>${entry.name}</h3>
-          <p>${entry.focus}</p>
-        </div>
-        <strong>${entry.score}<span>/100</span></strong>
-      </div>
-      <p class="top-role-summary">${entry.role.summary}</p>
-      <dl>
-        <div>
-          <dt>你的典型贡献</dt>
-          <dd>${entry.role.contribution}</dd>
-        </div>
-        <div>
-          <dt>可能的盲点</dt>
-          <dd>${entry.role.blindSpot}</dd>
-        </div>
-        <div>
-          <dt>与这类人协作</dt>
-          <dd>${entry.role.collaborate}</dd>
-        </div>
-      </dl>
-    </article>
-  `).join("");
-}
-
 function renderScoreTable(result) {
   return `
     <table class="score-table">
-      <caption class="sr-only">九个团队角色的归一化得分排序</caption>
+      <caption class="sr-only">五个连续维度的本次自评得分，按分数降序排列</caption>
       <thead>
         <tr>
           <th scope="col">排序</th>
-          <th scope="col">角色</th>
-          <th scope="col">观察角度</th>
+          <th scope="col">维度</th>
+          <th scope="col">关注范围</th>
           <th scope="col">得分</th>
         </tr>
       </thead>
       <tbody>
         ${result.ranked.map((entry, index) => `
-          <tr class="role-${entry.id.toLowerCase()}">
+          <tr>
             <td><span class="table-rank">${String(index + 1).padStart(2, "0")}</span></td>
-            <td><span class="table-role"><span class="role-code">${entry.code}</span>${entry.name}</span></td>
-            <td>${entry.focus}</td>
+            <td>
+              <span class="table-dimension dimension-${entry.id}">
+                <span class="dimension-dot" aria-hidden="true"></span>${entry.name}
+              </span>
+            </td>
+            <td class="table-focus">${entry.focus}</td>
             <td>
               <div class="table-score">
                 <meter min="0" max="100" low="35" high="70" optimum="80" value="${entry.score}" aria-label="${entry.name} ${entry.score} 分">${entry.score}</meter>
@@ -665,18 +637,64 @@ function renderScoreTable(result) {
   `;
 }
 
+function renderDimensionCards(result) {
+  return DIMENSIONS.map((dimension, index) => {
+    const entry = result.byDimension[dimension.id];
+    return `
+      <article class="dimension-card result-dimension dimension-${dimension.id}" data-dimension="${dimension.id}">
+        <div class="result-dimension-head">
+          <div>
+            <span class="dimension-index">维度 ${String(index + 1).padStart(2, "0")} / ${String(DIMENSIONS.length).padStart(2, "0")}</span>
+            <h3>${dimension.name}</h3>
+            <p class="dimension-focus">${dimension.focus}</p>
+          </div>
+          <div class="result-dimension-score">
+            <strong>${entry.score}</strong>
+            <span>/ 100</span>
+          </div>
+        </div>
+        <progress class="dimension-bar" max="100" value="${entry.score}" aria-label="${dimension.name}得分 ${entry.score} 分，满分 100">${entry.score}</progress>
+        <p class="result-dimension-summary">${dimension.summary}</p>
+        <dl class="dimension-details">
+          <div>
+            <dt>典型贡献</dt>
+            <dd>${dimension.contribution}</dd>
+          </div>
+          <div>
+            <dt>可能的盲点</dt>
+            <dd>${dimension.blindSpot}</dd>
+          </div>
+          <div>
+            <dt>协作建议</dt>
+            <dd>${dimension.collaborate}</dd>
+          </div>
+          <div>
+            <dt>适合的环境</dt>
+            <dd>${dimension.environment}</dd>
+          </div>
+        </dl>
+        <p class="dimension-low"><strong>如果这一项得分较低：</strong>${dimension.lowerNote}</p>
+        <div class="dimension-collab">
+          <h4>如何与不同倾向的人协作</h4>
+          <p><strong>与这一倾向更明显的人：</strong>${dimension.withHigher}</p>
+          <p><strong>与这一倾向较弱的人：</strong>${dimension.withLower}</p>
+        </div>
+      </article>
+    `;
+  }).join("");
+}
+
 function renderResults() {
   if (!isResultReady()) return;
   const result = scoreAssessment(draft.answers);
   latestResult = result;
-  const [first, second, third] = result.ranked;
-  dom.resultSummary.textContent = `你的前三偏好依次是${first.name}、${second.name}与${third.name}。这不是能力排名，而是你在这 45 道题中更常选择的协作方式。`;
-  dom.resultMeta.textContent = `${ITEMS.length} 题 · 开始于 ${formatDateTime(draft.startedAt)} · 完成于 ${formatDateTime(draft.completedAt)}`;
+  dom.resultSummary.textContent = `下面是你在 ${ITEMS.length} 道题上的本次自评结果。五个维度可以同时存在，没有“属于哪一种”的答案；排序只方便对照，不代表能力高低。`;
+  dom.resultMeta.textContent = `${ITEMS.length} 题 · ${DIMENSIONS.length} 个连续维度 · 开始于 ${formatDateTime(draft.startedAt)} · 完成于 ${formatDateTime(draft.completedAt)}`;
   dom.resultStorageNote.hidden = !memoryOnly;
   dom.resultStorageNote.textContent = memoryOnly
     ? "本地存储当前不可用；这次结果只保留在本页。请在关闭前导出 JSON 或 PNG。"
     : "";
-  dom.topThree.innerHTML = renderTopThree(result);
+  dom.dimensionCards.innerHTML = renderDimensionCards(result);
   dom.radarChart.innerHTML = radarMarkup(result);
   dom.scoreTable.innerHTML = renderScoreTable(result);
   dom.resultActionStatus.textContent = "";
@@ -823,7 +841,7 @@ function routeFromLocation(options = {}) {
 }
 
 function initialize() {
-  renderRoles();
+  renderDimensions();
   bindEvents();
   if (storageIssue) {
     showAlert(ISSUE_COPY[storageIssue] ?? ISSUE_COPY["invalid-data"], "warning");
@@ -837,4 +855,3 @@ export {
   DISCLAIMER,
   SCORE_NOTE,
 };
-

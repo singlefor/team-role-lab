@@ -1,20 +1,16 @@
 // 本地结果导出：只构造内存数据与 Canvas 图像，不发起任何网络请求。
-import { ITEMS, LIKERT_LABELS } from "./roles.js";
+import { DIMENSIONS, ITEMS, LIKERT_LABELS } from "./dimensions.js";
 
-export const DISCLAIMER = "受 Belbin 团队角色理论启发，非官方测评，未经心理测量学验证，仅供团队协作反思，不用于招聘、绩效或人事决策。";
-export const SCORE_NOTE = "分数仅供参考，侧重偏好而非能力。";
+export const DISCLAIMER = "受大五人格维度研究启发，非官方测评，未经本土心理测量学验证，仅供自我反思与协作对话，不用于招聘、绩效或人事决策。";
+export const SCORE_NOTE = "分数仅反映本次自评的相对倾向，不是能力高低或人格定论。";
 export const APP_URL = "https://singlefor.github.io/team-role-lab/";
 
-const ROLE_COLORS = {
-  PL: "#f15b3b",
-  RI: "#1f8f82",
-  CO: "#dc9b24",
-  SH: "#d84763",
-  ME: "#4366b8",
-  TW: "#5b8d45",
-  IMP: "#6d59b2",
-  CF: "#b65d8d",
-  SP: "#3c7e9e",
+const DIMENSION_COLORS = {
+  curiosity: "#d94e32",
+  order: "#946713",
+  connection: "#176f67",
+  stability: "#3f5e9e",
+  reliability: "#604b9e",
 };
 
 function pad(value) {
@@ -27,28 +23,30 @@ export function resultFileStem(now = new Date()) {
 
 export function buildExportPayload(result, draft, now = new Date()) {
   return {
-    schema: "team-role-lab-result/v1",
+    schema: "team-role-lab-result/v2",
     app: {
       name: "团队角色实验室 Team Role Lab",
-      version: "1.0.0",
+      version: "2.0.0",
       url: APP_URL,
     },
     generatedAt: now.toISOString(),
     startedAt: draft.startedAt,
     completedAt: draft.completedAt,
     method: {
+      model: "五个中性连续维度的原创自评",
       itemCount: ITEMS.length,
+      dimensionCount: DIMENSIONS.length,
       scale: LIKERT_LABELS,
       scoreRange: "0-100",
       reverseScoring: "reverse = 6 - raw",
       scoreNote: SCORE_NOTE,
+      validation: "原创中文陈述，未经本土心理测量学验证",
       disclaimer: DISCLAIMER,
     },
     answers: Object.fromEntries(ITEMS.map((item) => [item.id, draft.answers[item.id]])),
     scores: result.ranked.map((entry, index) => ({
       rank: index + 1,
       id: entry.id,
-      code: entry.code,
       name: entry.name,
       focus: entry.focus,
       score: entry.score,
@@ -94,8 +92,9 @@ function drawWrappedText(context, text, x, y, maxWidth, lineHeight, maxLines = I
   return y + lines.length * lineHeight;
 }
 
-function drawRadar(context, ranked, centerX, centerY, radius) {
-  const total = ranked.length;
+function drawRadar(context, result, centerX, centerY, radius) {
+  const entries = DIMENSIONS.map((dimension) => result.byDimension[dimension.id]);
+  const total = entries.length;
   const pointAt = (index, amount) => {
     const angle = -Math.PI / 2 + (index * Math.PI * 2) / total;
     return [
@@ -108,7 +107,7 @@ function drawRadar(context, ranked, centerX, centerY, radius) {
   context.lineWidth = 1.5;
   for (let ring = 1; ring <= 5; ring += 1) {
     context.beginPath();
-    ranked.forEach((_, index) => {
+    entries.forEach((_, index) => {
       const [x, y] = pointAt(index, ring / 5);
       if (index === 0) context.moveTo(x, y);
       else context.lineTo(x, y);
@@ -118,7 +117,7 @@ function drawRadar(context, ranked, centerX, centerY, radius) {
     context.stroke();
   }
 
-  ranked.forEach((_, index) => {
+  entries.forEach((_, index) => {
     const [x, y] = pointAt(index, 1);
     context.beginPath();
     context.moveTo(centerX, centerY);
@@ -128,34 +127,36 @@ function drawRadar(context, ranked, centerX, centerY, radius) {
   });
 
   context.beginPath();
-  ranked.forEach((entry, index) => {
+  entries.forEach((entry, index) => {
     const [x, y] = pointAt(index, Math.max(0.04, entry.score / 100));
     if (index === 0) context.moveTo(x, y);
     else context.lineTo(x, y);
   });
   context.closePath();
-  context.fillStyle = "rgba(241,91,59,.2)";
-  context.strokeStyle = "#f15b3b";
+  context.fillStyle = "rgba(23,111,103,.2)";
+  context.strokeStyle = "#176f67";
   context.lineWidth = 4;
   context.fill();
   context.stroke();
 
-  ranked.forEach((entry, index) => {
+  entries.forEach((entry, index) => {
     const [dotX, dotY] = pointAt(index, Math.max(0.04, entry.score / 100));
     context.beginPath();
     context.arc(dotX, dotY, 5, 0, Math.PI * 2);
-    context.fillStyle = ROLE_COLORS[entry.id] || "#f15b3b";
+    context.fillStyle = DIMENSION_COLORS[entry.id] || "#176f67";
     context.fill();
 
-    const [labelX, labelY] = pointAt(index, 1.23);
-    context.fillStyle = "#181c20";
-    context.font = '700 22px "PingFang SC", "Microsoft YaHei", sans-serif';
-    context.textAlign = "center";
+    const [labelX, labelY] = pointAt(index, 1.28);
+    const angle = -Math.PI / 2 + (index * Math.PI * 2) / total;
+    const cosine = Math.cos(angle);
+    context.textAlign = cosine > 0.25 ? "left" : cosine < -0.25 ? "right" : "center";
     context.textBaseline = "middle";
-    context.fillText(entry.code, labelX, labelY - 8);
-    context.fillStyle = "#62686f";
-    context.font = '500 17px "PingFang SC", "Microsoft YaHei", sans-serif';
-    context.fillText(`${entry.score}`, labelX, labelY + 15);
+    context.fillStyle = "#181c20";
+    context.font = '700 20px "PingFang SC", "Microsoft YaHei", sans-serif';
+    context.fillText(entry.name, labelX, labelY - 10);
+    context.fillStyle = DIMENSION_COLORS[entry.id] || "#176f67";
+    context.font = '800 19px "PingFang SC", "Microsoft YaHei", sans-serif';
+    context.fillText(`${entry.score}`, labelX, labelY + 14);
   });
   context.restore();
 }
@@ -166,120 +167,112 @@ export function renderResultCardCanvas(result, draft, now = new Date()) {
   }
   const canvas = document.createElement("canvas");
   canvas.width = 1200;
-  canvas.height = 1600;
+  canvas.height = 1500;
   const context = canvas.getContext("2d");
   if (!context) throw new Error("当前浏览器不支持 Canvas");
 
   context.fillStyle = "#f4f0e7";
   context.fillRect(0, 0, canvas.width, canvas.height);
-  context.fillStyle = "#e45b3d";
+  context.fillStyle = "#d94e32";
   context.beginPath();
-  context.arc(1110, 70, 260, 0, Math.PI * 2);
+  context.arc(1120, 58, 220, 0, Math.PI * 2);
   context.fill();
-  context.fillStyle = "rgba(31,143,130,.16)";
+  context.fillStyle = "rgba(23,111,103,.16)";
   context.beginPath();
-  context.arc(70, 1510, 250, 0, Math.PI * 2);
+  context.arc(55, 1440, 230, 0, Math.PI * 2);
   context.fill();
 
-  context.fillStyle = "#181c20";
   context.textAlign = "left";
   context.textBaseline = "alphabetic";
-  context.font = '700 25px "PingFang SC", "Microsoft YaHei", sans-serif';
-  context.fillText("团队角色实验室  TEAM ROLE LAB", 60, 72);
-  context.font = '800 66px "PingFang SC", "Microsoft YaHei", sans-serif';
-  context.fillText("我的协作偏好切片", 60, 155);
+  context.fillStyle = "#ffffff";
+  context.font = '800 24px "PingFang SC", "Microsoft YaHei", sans-serif';
+  context.fillText("团队角色实验室  TEAM ROLE LAB", 60, 68);
+  context.fillStyle = "#181c20";
+  context.font = '800 62px "Songti SC", "STSong", Georgia, serif';
+  context.fillText("你的协作风格画像", 60, 145);
   context.fillStyle = "#5d646b";
-  context.font = '400 25px "PingFang SC", "Microsoft YaHei", sans-serif';
+  context.font = '400 23px "PingFang SC", "Microsoft YaHei", sans-serif';
   context.fillText(
-    `45 道原创陈述 · 九种团队角色 · 生成于 ${now.toISOString().slice(0, 10)}`,
+    `${ITEMS.length} 道原创自述 · ${DIMENSIONS.length} 个连续维度 · 生成于 ${now.toISOString().slice(0, 10)}`,
     62,
-    197,
+    188,
   );
 
-  result.ranked.slice(0, 3).forEach((entry, index) => {
-    const x = 60 + index * 370;
-    const y = 245;
-    roundedRect(context, x, y, 340, 315, 24);
-    context.fillStyle = "#fffdf8";
-    context.fill();
-    context.strokeStyle = "rgba(24,28,32,.12)";
-    context.lineWidth = 2;
-    context.stroke();
+  roundedRect(context, 60, 235, 640, 800, 28);
+  context.fillStyle = "#fffdf8";
+  context.fill();
+  context.strokeStyle = "rgba(24,28,32,.12)";
+  context.lineWidth = 2;
+  context.stroke();
+  context.fillStyle = "#626970";
+  context.font = '700 18px "PingFang SC", "Microsoft YaHei", sans-serif';
+  context.fillText("五个连续维度（按本次分数排列，非类型）", 92, 286);
 
-    roundedRect(context, x + 22, y + 22, 56, 34, 17);
-    context.fillStyle = ROLE_COLORS[entry.id] || "#f15b3b";
-    context.fill();
-    context.fillStyle = "#ffffff";
-    context.font = '700 18px "PingFang SC", "Microsoft YaHei", sans-serif';
-    context.textAlign = "center";
-    context.fillText(entry.code, x + 50, y + 45);
-
+  const sortedEntries = DIMENSIONS
+    .map((dimension, canonicalIndex) => ({ ...result.byDimension[dimension.id], canonicalIndex }))
+    .sort((left, right) => right.score - left.score || left.canonicalIndex - right.canonicalIndex);
+  sortedEntries.forEach((entry, index) => {
+    const y = 356 + index * 128;
+    const color = DIMENSION_COLORS[entry.id] || "#176f67";
+    context.fillStyle = "rgba(24,28,32,.5)";
+    context.font = '800 17px "PingFang SC", "Microsoft YaHei", sans-serif';
     context.textAlign = "left";
-    context.fillStyle = "#181c20";
-    context.font = '800 36px "PingFang SC", "Microsoft YaHei", sans-serif';
-    context.fillText(entry.name, x + 22, y + 102);
-    context.fillStyle = ROLE_COLORS[entry.id] || "#f15b3b";
-    context.font = '800 48px "PingFang SC", "Microsoft YaHei", sans-serif';
-    context.fillText(`${entry.score}`, x + 22, y + 160);
-    context.fillStyle = "#697078";
-    context.font = '500 20px "PingFang SC", "Microsoft YaHei", sans-serif';
-    context.fillText("/ 100", x + 96, y + 158);
-    context.fillStyle = "#4f565d";
-    context.font = '400 21px "PingFang SC", "Microsoft YaHei", sans-serif';
-    drawWrappedText(context, entry.role.contribution, x + 22, y + 205, 286, 30, 4);
-  });
-
-  roundedRect(context, 60, 620, 620, 610, 28);
-  context.fillStyle = "#fffdf8";
-  context.fill();
-  context.strokeStyle = "rgba(24,28,32,.12)";
-  context.stroke();
-  context.fillStyle = "#181c20";
-  context.font = '800 34px "PingFang SC", "Microsoft YaHei", sans-serif';
-  context.textAlign = "left";
-  context.fillText("九角色雷达图", 92, 678);
-  drawRadar(context, result.ranked, 370, 925, 190);
-
-  roundedRect(context, 720, 620, 420, 720, 28);
-  context.fillStyle = "#fffdf8";
-  context.fill();
-  context.strokeStyle = "rgba(24,28,32,.12)";
-  context.stroke();
-  context.fillStyle = "#181c20";
-  context.font = '800 34px "PingFang SC", "Microsoft YaHei", sans-serif';
-  context.fillText("全量分数", 752, 678);
-  result.ranked.forEach((entry, index) => {
-    const y = 746 + index * 61;
-    context.fillStyle = "#7a8087";
-    context.font = '600 18px "PingFang SC", "Microsoft YaHei", sans-serif';
-    context.fillText(String(index + 1).padStart(2, "0"), 752, y);
-    context.fillStyle = ROLE_COLORS[entry.id] || "#f15b3b";
+    context.fillText(String(index + 1).padStart(2, "0"), 92, y);
     context.beginPath();
-    context.arc(798, y - 7, 6, 0, Math.PI * 2);
+    context.arc(132, y - 7, 7, 0, Math.PI * 2);
+    context.fillStyle = color;
     context.fill();
     context.fillStyle = "#181c20";
-    context.font = '600 23px "PingFang SC", "Microsoft YaHei", sans-serif';
-    context.fillText(`${entry.code} ${entry.name}`, 816, y);
-    context.fillStyle = "#181c20";
-    context.font = '800 25px "PingFang SC", "Microsoft YaHei", sans-serif';
+    context.font = '800 30px "PingFang SC", "Microsoft YaHei", sans-serif';
+    context.fillText(entry.name, 152, y);
+    context.fillStyle = color;
+    context.font = '800 34px "Songti SC", "STSong", Georgia, serif';
     context.textAlign = "right";
-    context.fillText(String(entry.score), 1106, y);
+    context.fillText(String(entry.score), 668, y);
     context.textAlign = "left";
-    if (index < 8) {
-      context.fillStyle = "rgba(24,28,32,.08)";
-      context.fillRect(752, y + 18, 354, 1);
-    }
+    context.fillStyle = "#626970";
+    context.font = '400 17px "PingFang SC", "Microsoft YaHei", sans-serif';
+    context.fillText(entry.focus, 152, y + 27);
+    roundedRect(context, 92, y + 45, 560, 10, 5);
+    context.fillStyle = "rgba(24,28,32,.1)";
+    context.fill();
+    roundedRect(context, 92, y + 45, Math.max(8, 560 * (entry.score / 100)), 10, 5);
+    context.fillStyle = color;
+    context.fill();
   });
 
+  roundedRect(context, 720, 235, 420, 800, 28);
+  context.fillStyle = "#fffdf8";
+  context.fill();
+  context.strokeStyle = "rgba(24,28,32,.12)";
+  context.lineWidth = 2;
+  context.stroke();
+  context.fillStyle = "#626970";
+  context.font = '700 18px "PingFang SC", "Microsoft YaHei", sans-serif';
+  context.textAlign = "left";
+  context.fillText("五维倾向雷达", 752, 286);
+  drawRadar(context, result, 930, 650, 138);
+
+  roundedRect(context, 60, 1070, 1080, 330, 28);
   context.fillStyle = "#181c20";
+  context.fill();
+  context.fillStyle = "rgba(255,255,255,.62)";
+  context.font = '700 17px "PingFang SC", "Microsoft YaHei", sans-serif';
+  context.fillText("如何读这份结果", 92, 1112);
+  context.fillStyle = "#ffffff";
   context.font = '700 25px "PingFang SC", "Microsoft YaHei", sans-serif';
-  context.fillText(SCORE_NOTE, 60, 1312);
-  context.fillStyle = "#5d646b";
-  context.font = '400 22px "PingFang SC", "Microsoft YaHei", sans-serif';
-  drawWrappedText(context, DISCLAIMER, 60, 1364, 1080, 35, 3);
-  context.fillStyle = "#7a8087";
-  context.font = '500 20px "PingFang SC", "Microsoft YaHei", sans-serif';
-  context.fillText("本地生成 · 不上传 · 可在浏览器中重新计算", 60, 1528);
+  context.fillText(SCORE_NOTE, 92, 1162);
+  context.fillStyle = "rgba(255,255,255,.78)";
+  context.font = '400 20px "PingFang SC", "Microsoft YaHei", sans-serif';
+  drawWrappedText(context, DISCLAIMER, 92, 1212, 1008, 33, 3);
+  context.fillStyle = "rgba(255,255,255,.56)";
+  context.font = '500 17px "PingFang SC", "Microsoft YaHei", sans-serif';
+  context.fillText("本卡片由浏览器本地生成 · 不上传 · 可在页面中重新计算", 92, 1360);
+
+  context.fillStyle = "#626970";
+  context.font = '500 17px "PingFang SC", "Microsoft YaHei", sans-serif';
+  context.textAlign = "left";
+  context.fillText("仅作自我反思与协作对话，不用于招聘、绩效或人事决策。", 60, 1452);
   return canvas;
 }
 

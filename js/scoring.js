@@ -1,5 +1,5 @@
-// 纯函数计分与提交校验；不读写 DOM 或 localStorage，便于离线复算与测试。
-import { ITEM_BY_ID, ITEMS, ROLE_BY_ID, ROLES } from "./roles.js";
+// 纯函数校验与计分；不读写 DOM 或 localStorage，可在 Node 中独立复算。
+import { DIMENSION_BY_ID, DIMENSIONS, ITEM_BY_ID, ITEMS } from "./dimensions.js";
 
 export const MIN_SCORE = 0;
 export const MAX_SCORE = 100;
@@ -64,36 +64,36 @@ export function scoreAssessment(answers) {
     throw error;
   }
 
-  const byRole = {};
-  const ranked = ROLES.map((role, canonicalIndex) => {
-    const roleItems = ITEMS.filter((item) => item.roleId === role.id);
-    const rawScore = roleItems.reduce(
+  const byDimension = {};
+  const ranked = DIMENSIONS.map((dimension, canonicalIndex) => {
+    const dimensionItems = ITEMS.filter((item) => item.dimensionId === dimension.id);
+    const rawScore = dimensionItems.reduce(
       (sum, item) => sum + adjustedAnswer(item, answers[item.id]),
       0,
     );
-    const minimum = roleItems.length * MIN_ANSWER;
-    const maximum = roleItems.length * MAX_ANSWER;
+    const minimum = dimensionItems.length * MIN_ANSWER;
+    const maximum = dimensionItems.length * MAX_ANSWER;
     const score = Math.round(
       ((rawScore - minimum) / (maximum - minimum)) * (MAX_SCORE - MIN_SCORE) + MIN_SCORE,
     );
     const entry = {
-      id: role.id,
-      code: role.code,
-      name: role.name,
-      focus: role.focus,
+      id: dimension.id,
+      name: dimension.name,
+      focus: dimension.focus,
       score,
       rawScore,
       maxRawScore: maximum,
-      role: ROLE_BY_ID[role.id],
+      dimension: DIMENSION_BY_ID[dimension.id],
     };
-    byRole[role.id] = entry;
+    byDimension[dimension.id] = entry;
     return { ...entry, canonicalIndex };
   }).sort((left, right) => right.score - left.score || left.canonicalIndex - right.canonicalIndex);
 
   return {
-    byRole,
+    byDimension,
     ranked: ranked.map(({ canonicalIndex, ...entry }) => entry),
     totalItems: ITEMS.length,
+    totalDimensions: DIMENSIONS.length,
   };
 }
 
