@@ -427,9 +427,8 @@ function renderQuestion(options = {}) {
   updateAutosaveStatus();
 
   if (focus) {
-    window.requestAnimationFrame(() => {
-      dom.questionLegend.focus({ preventScroll: true });
-    });
+    // DOM 已同步渲染，直接聚焦可避免后台/隐藏页面暂停 rAF 时丢失焦点。
+    dom.questionLegend.focus({ preventScroll: true });
   }
 }
 

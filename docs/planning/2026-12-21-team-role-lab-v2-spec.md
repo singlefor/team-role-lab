@@ -3,6 +3,7 @@
 - 状态：已实现并部署（2026-12-22 线上验证通过）
 - 日期：2026-12-21
 - 替代关系：本规格替代 `2026-12-21-team-role-lab-spec.md` 中关于 Belbin 九角色、45 题与 Top 3 角色卡片的产品模型；原规格保留为 v1 历史记录，其中自动跳题与一屏布局要求继续由本规格吸收。
+- 后续补充：`2026-12-22-assessment-gutter-hotfix-spec.md` 补充本规格第 6 节安全留白、居中、focus ring 与 1440×705 实际视口验收；行为保全契约升级为 `behavior-contract-v3.md`。
 - 适用仓库：`singlefor/team-role-lab`
 
 ## 1. 目标

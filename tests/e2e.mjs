@@ -114,6 +114,9 @@ const chrome = spawn(chromePath, [
   "--disable-component-update",
   "--disable-sync",
   "--disable-extensions",
+  "--disable-background-timer-throttling",
+  "--disable-backgrounding-occluded-windows",
+  "--disable-renderer-backgrounding",
   "--disable-features=OptimizationHints,MediaRouter,Translate",
   "--remote-debugging-port=0",
   `--user-data-dir=${profileDir}`,
@@ -190,6 +193,9 @@ const cleanup = () => {
 process.on("exit", cleanup);
 
 const VIEWPORT_TOLERANCE = 1;
+const SAFE_GUTTER = 20;
+const GUTTER_SYMMETRY_TOLERANCE = 2;
+const EDGE_TOLERANCE = 0.5;
 const MEASURE_EXPRESSION = `(() => {
   const doc = document.documentElement;
   const vw = window.innerWidth;
@@ -217,6 +223,9 @@ const MEASURE_EXPRESSION = `(() => {
   const controls = {
     legend,
     scaleHint: document.querySelector('.scale-hint'),
+    view: document.querySelector('.assessment-view'),
+    brand: document.querySelector('.brand'),
+    siteNav: document.querySelector('.site-nav'),
     panel,
     aside,
     positionLabel: document.getElementById('question-position'),
@@ -227,11 +236,18 @@ const MEASURE_EXPRESSION = `(() => {
     submit: document.getElementById('submit-assessment-primary'),
     returnIntro: document.getElementById('return-intro'),
     autosave: document.getElementById('autosave-status'),
+    firstNav: document.querySelector('#question-nav .question-dot'),
     lastNav: document.querySelector('#question-nav button[data-index="29"]'),
     feedback: feedback && !feedback.hidden ? feedback : null,
   };
   const optionEls = [...document.querySelectorAll('#answer-options .likert-option')];
   const navDots = [...document.querySelectorAll('#question-nav .question-dot')];
+  const viewRect = rectOf(controls.view);
+  const gutter = viewRect ? {
+    left: round(viewRect.left),
+    right: round(vw - viewRect.right),
+    symmetricDiff: round(Math.abs(viewRect.left - (vw - viewRect.right))),
+  } : null;
   const rects = {};
   const insideMap = {};
   for (const [key, el] of Object.entries(controls)) {
@@ -261,6 +277,7 @@ const MEASURE_EXPRESSION = `(() => {
       scrollY: window.scrollY,
     },
     position: document.getElementById('question-position')?.textContent ?? '',
+    gutter,
     legendText: legend?.textContent ?? '',
     legendMetrics: legend ? {
       scrollHeight: legend.scrollHeight,
@@ -278,6 +295,7 @@ const MEASURE_EXPRESSION = `(() => {
       next: hit(controls.next),
       submit: hit(controls.submit),
       returnIntro: hit(controls.returnIntro),
+      firstNav: hit(controls.firstNav),
       lastNav: hit(controls.lastNav),
     },
     options: optionEls.map((el) => {
@@ -289,7 +307,7 @@ const MEASURE_EXPRESSION = `(() => {
       minHeight: round(Math.min(...navDots.map((el) => el.getBoundingClientRect().height))),
       allInsideWidth: navDots.every((el) => {
         const r = el.getBoundingClientRect();
-        return r.left >= -1 && r.right <= vw + 1 && r.width > 0;
+        return r.left >= ${SAFE_GUTTER} - ${EDGE_TOLERANCE} && r.right <= vw - ${SAFE_GUTTER} + ${EDGE_TOLERANCE} && r.width > 0;
       }),
     },
     buttonHeights: Object.fromEntries(
@@ -305,6 +323,36 @@ const MEASURE_EXPRESSION = `(() => {
       panel: overflow(panel),
       aside: overflow(aside),
     },
+  };
+})()`;
+
+const FOCUS_RING_EXPRESSION = `(() => {
+  const active = document.activeElement;
+  if (!active || active.getAttribute('type') !== 'radio' || !active.closest('#answer-options')) return null;
+  const label = active.closest('.likert-option');
+  const panel = document.querySelector('.question-panel');
+  if (!label || !panel) return null;
+  const labelRect = label.getBoundingClientRect();
+  const panelRect = panel.getBoundingClientRect();
+  const styles = getComputedStyle(label);
+  const outlineWidth = parseFloat(styles.outlineWidth) || 0;
+  const outlineOffset = parseFloat(styles.outlineOffset) || 0;
+  const spread = outlineWidth + outlineOffset;
+  const round = (value) => Math.round(value * 100) / 100;
+  return {
+    focusVisible: active.matches(':focus-visible'),
+    labelFocusVisible: label.matches(':has(input:focus-visible)'),
+    outlineWidth,
+    outlineOffset,
+    left: round(labelRect.left - spread),
+    right: round(labelRect.right + spread),
+    top: round(labelRect.top - spread),
+    bottom: round(labelRect.bottom + spread),
+    viewport: { width: window.innerWidth, height: window.innerHeight },
+    withinPanel: labelRect.left - spread >= panelRect.left - 0.5
+      && labelRect.right + spread <= panelRect.right + 0.5
+      && labelRect.top - spread >= panelRect.top - 0.5
+      && labelRect.bottom + spread <= panelRect.bottom + 0.5,
   };
 })()`;
 
@@ -337,13 +385,43 @@ function layoutProblems(state, label, { expectPrompt = false } = {}) {
     }
   }
   const keys = [
-    "legend", "scaleHint", "panel", "aside", "positionLabel", "contextChip", "progress",
-    "prev", "next", "submit", "returnIntro", "autosave", "lastNav",
+    "view", "legend", "scaleHint", "panel", "aside", "positionLabel", "contextChip", "progress",
+    "prev", "next", "submit", "returnIntro", "autosave", "brand", "siteNav", "firstNav", "lastNav",
   ];
   if (expectPrompt) keys.push("feedback");
   for (const key of keys) {
     if (state.inside[key] !== true) {
       add(`${key} 不在视口内 ${JSON.stringify(state.rects[key])}`);
+    }
+  }
+  if (!state.gutter) {
+    add("缺少 .assessment-view 容器几何");
+  } else {
+    if (state.gutter.left + EDGE_TOLERANCE < SAFE_GUTTER) {
+      add(`容器左侧安全留白不足 left=${state.gutter.left} < ${SAFE_GUTTER}`);
+    }
+    if (state.gutter.right + EDGE_TOLERANCE < SAFE_GUTTER) {
+      add(`容器右侧安全留白不足 right=${state.gutter.right} < ${SAFE_GUTTER}`);
+    }
+    if (state.gutter.symmetricDiff > GUTTER_SYMMETRY_TOLERANCE + 0.01) {
+      add(`容器左右留白不对称 diff=${state.gutter.symmetricDiff} > ${GUTTER_SYMMETRY_TOLERANCE}`);
+    }
+  }
+  const safeKeys = [
+    "brand", "siteNav", "aside", "panel", "legend", "scaleHint", "positionLabel", "contextChip",
+    "progress", "prev", "next", "submit", "returnIntro", "autosave", "firstNav", "lastNav",
+  ];
+  if (expectPrompt) safeKeys.push("feedback");
+  for (const key of safeKeys) {
+    const rect = state.rects[key];
+    if (!rect) continue;
+    const leftGap = rect.left;
+    const rightGap = state.viewport.width - rect.right;
+    if (leftGap + EDGE_TOLERANCE < SAFE_GUTTER) {
+      add(`${key} 左侧贴边/安全留白不足 left=${leftGap} < ${SAFE_GUTTER}`);
+    }
+    if (rightGap + EDGE_TOLERANCE < SAFE_GUTTER) {
+      add(`${key} 右侧贴边/安全留白不足 rightGap=${Math.round(rightGap * 100) / 100} < ${SAFE_GUTTER}`);
     }
   }
   if (
@@ -366,6 +444,12 @@ function layoutProblems(state, label, { expectPrompt = false } = {}) {
     if (!option.inside) add(`选项 ${index + 1} 不在视口内 ${JSON.stringify(option.rect)}`);
     if (option.rect.height < 44) add(`选项 ${index + 1} 高度 ${option.rect.height} < 44`);
     if (!option.hit) add(`选项 ${index + 1} 被遮挡或不可点`);
+    if (option.rect.left + EDGE_TOLERANCE < SAFE_GUTTER) {
+      add(`选项 ${index + 1} 左侧安全留白不足 left=${option.rect.left}`);
+    }
+    if (state.viewport.width - option.rect.right + EDGE_TOLERANCE < SAFE_GUTTER) {
+      add(`选项 ${index + 1} 右侧安全留白不足 rightGap=${Math.round((state.viewport.width - option.rect.right) * 100) / 100}`);
+    }
   });
   for (const key of ["next", "submit", "returnIntro"]) {
     if (state.buttonHeights[key] < 44) add(`${key} 高度 ${state.buttonHeights[key]} < 44`);
@@ -378,6 +462,7 @@ function layoutProblems(state, label, { expectPrompt = false } = {}) {
   if (state.navDots.count !== ITEMS.length || state.navDots.minHeight < 44 || !state.navDots.allInsideWidth) {
     add(`题号导航异常 ${JSON.stringify(state.navDots)}`);
   }
+  if (!state.hit.firstNav) add("题号导航首项被遮挡或不可点");
   return problems;
 }
 
@@ -418,6 +503,7 @@ try {
   for (const domain of ["Page", "Runtime", "Network", "Log"]) {
     await cdp.send(`${domain}.enable`);
   }
+  await cdp.send("Page.bringToFront");
   await cdp.send("Emulation.setDeviceMetricsOverride", {
     width: 1440,
     height: 1000,
@@ -468,14 +554,21 @@ try {
     await cdp.send("Page.reload", { ignoreCache: true });
     await loaded;
     await waitUntil("document.readyState === 'complete'");
+    await cdp.send("Page.bringToFront");
   };
 
   const screenshots = [];
+  const evidenceDir = process.env.E2E_SCREENSHOT_DIR ? resolve(process.cwd(), process.env.E2E_SCREENSHOT_DIR) : null;
   const screenshot = async (filename) => {
     await sleep(420);
     const result = await cdp.send("Page.captureScreenshot", { format: "png" });
+    const bytes = Buffer.from(result.data, "base64");
     const path = join(outputDir, filename);
-    writeFileSync(path, Buffer.from(result.data, "base64"));
+    writeFileSync(path, bytes);
+    if (evidenceDir) {
+      mkdirSync(evidenceDir, { recursive: true });
+      writeFileSync(join(evidenceDir, filename), bytes);
+    }
     screenshots.push(path);
     return path;
   };
@@ -570,6 +663,61 @@ try {
   })()`);
 
   const resetScroll = () => evaluate("window.scrollTo({ top: 0, left: 0, behavior: 'instant' })");
+
+  const primeKeyboardModality = async () => {
+    await evaluate("document.activeElement?.blur?.()");
+    await cdp.send("Input.dispatchKeyEvent", {
+      type: "keyDown", key: "Shift", code: "ShiftLeft", windowsVirtualKeyCode: 16, nativeVirtualKeyCode: 16,
+    });
+    await cdp.send("Input.dispatchKeyEvent", {
+      type: "keyUp", key: "Shift", code: "ShiftLeft", windowsVirtualKeyCode: 16, nativeVirtualKeyCode: 16,
+    });
+  };
+
+  const assertOptionFocusRing = async (label, optionIndex) => {
+    await evaluate(`document.querySelectorAll('#answer-options input[name=answer]')[${optionIndex}].focus({ preventScroll: true })`);
+    const ring = await evaluate(FOCUS_RING_EXPRESSION);
+    const problems = [];
+    if (!ring) {
+      const diagnostic = await evaluate(`(() => {
+        const el = document.activeElement;
+        const radios = [...document.querySelectorAll('#answer-options input[name=answer]')];
+        return {
+          activeTag: el?.tagName ?? null,
+          activeId: el?.id ?? '',
+          activeType: el?.getAttribute?.('type') ?? '',
+          inAnswerOptions: Boolean(el?.closest?.('#answer-options')),
+          radioCount: radios.length,
+          radioZeroConnected: radios[${optionIndex}]?.isConnected ?? null,
+          radioZeroDisabled: radios[${optionIndex}]?.disabled ?? null,
+          radioZeroTabIndex: radios[${optionIndex}]?.tabIndex ?? null,
+          position: document.getElementById('question-position')?.textContent ?? '',
+          feedbackHidden: document.getElementById('advance-feedback')?.hidden ?? null,
+          position2: el?.closest?.('#answer-options') ? 'inside' : 'outside',
+        };
+      })()`);
+      problems.push(`未检测到选项焦点环 ${JSON.stringify(diagnostic)}`);
+    } else {
+      if (!ring.focusVisible || !ring.labelFocusVisible) {
+        problems.push(`焦点环未处于 focus-visible 状态 ${JSON.stringify({ focusVisible: ring.focusVisible, labelFocusVisible: ring.labelFocusVisible })}`);
+      }
+      if (!(ring.outlineWidth > 0)) problems.push(`outlineWidth=${ring.outlineWidth} 未显示`);
+      if (ring.left + EDGE_TOLERANCE < SAFE_GUTTER) {
+        problems.push(`焦点环左侧安全留白不足 left=${ring.left} < ${SAFE_GUTTER}`);
+      }
+      if (ring.viewport.width - ring.right + EDGE_TOLERANCE < SAFE_GUTTER) {
+        problems.push(`焦点环右侧安全留白不足 rightGap=${Math.round((ring.viewport.width - ring.right) * 100) / 100} < ${SAFE_GUTTER}`);
+      }
+      if (ring.top < -EDGE_TOLERANCE || ring.bottom > ring.viewport.height + EDGE_TOLERANCE) {
+        problems.push(`焦点环纵向被视口裁切 top=${ring.top} bottom=${ring.bottom} vh=${ring.viewport.height}`);
+      }
+      if (!ring.withinPanel) {
+        problems.push(`焦点环超出主卡片 ${JSON.stringify(ring)}`);
+      }
+    }
+    assert.deepEqual(problems, [], `${label} 选项 ${optionIndex + 1} 焦点环安全区失败：\n${problems.join("\n")}`);
+    return ring;
+  };
 
   const startedAt = Date.now();
   await cdp.send("Page.navigate", { url: baseUrl });
@@ -820,9 +968,10 @@ try {
 
   // 笔记本一屏检查：遍历全部 30 题和最后一题的完成提示状态。
   const desktopViewports = [
+    { width: 1440, height: 705 },
+    { width: 1440, height: 900 },
     { width: 1366, height: 768 },
     { width: 1280, height: 720 },
-    { width: 1440, height: 900 },
     { width: 1280, height: 650 },
   ];
   const viewportChecks = [];
@@ -855,9 +1004,16 @@ try {
       promptProblems.push(`${label} 完成提示文本异常：${promptState.feedbackText}`);
     }
     assert.deepEqual(promptProblems, [], `最后一题提示状态不满足一屏要求：\n${promptProblems.join("\n")}`);
-    if (viewport.width === 1280 && viewport.height === 650) {
-      await screenshot("assessment-1280x650.png");
+    await screenshot(`assessment-${viewport.width}x${viewport.height}.png`);
+
+    await primeKeyboardModality();
+    await assertOptionFocusRing(`${label} 最后一题提示`, 0);
+    await assertOptionFocusRing(`${label} 最后一题提示`, 4);
+    if (viewport.width === 1440 && viewport.height === 705) {
+      await evaluate("document.querySelector('#answer-options input[name=answer]:checked')?.focus({ preventScroll: true })");
+      await screenshot("assessment-1440x705-focus.png");
     }
+    await resetScroll();
 
     const itemProblems = [];
     let maxLegendHeight = 0;
@@ -866,6 +1022,17 @@ try {
     let maxScrollWidth = promptState.page.scrollWidth;
     let minOptionHeight = Infinity;
     let minButtonHeight = Infinity;
+    let minViewGutter = Math.min(promptState.gutter?.left ?? Infinity, promptState.gutter?.right ?? Infinity);
+    let maxGutterSymmetryDiff = promptState.gutter?.symmetricDiff ?? 0;
+    let minElementSafeEdge = Infinity;
+    let focusRingsChecked = 2;
+    const recordSafeEdges = (state) => {
+      for (const rect of [...Object.values(state.rects), ...state.options.map((option) => option.rect)]) {
+        if (!rect) continue;
+        minElementSafeEdge = Math.min(minElementSafeEdge, rect.left, state.viewport.width - rect.right);
+      }
+    };
+    recordSafeEdges(promptState);
     for (let index = 0; index < ITEMS.length; index += 1) {
       await evaluate(`(() => {
         document.querySelector('#question-nav button[data-index="${index}"]').click();
@@ -880,6 +1047,19 @@ try {
         itemProblems.push(`${itemLabel} 题干文本异常`);
       }
       itemProblems.push(...layoutProblems(state, itemLabel));
+      recordSafeEdges(state);
+      if (state.gutter) {
+        minViewGutter = Math.min(minViewGutter, state.gutter.left, state.gutter.right);
+        maxGutterSymmetryDiff = Math.max(maxGutterSymmetryDiff, state.gutter.symmetricDiff);
+      }
+      await primeKeyboardModality();
+      try {
+        await assertOptionFocusRing(itemLabel, 0);
+        await assertOptionFocusRing(itemLabel, 4);
+      } catch (error) {
+        itemProblems.push(error?.message || String(error));
+      }
+      focusRingsChecked += 2;
       if (state.rects.legend.height > maxLegendHeight) {
         maxLegendHeight = state.rects.legend.height;
         maxLegendIndex = index;
@@ -903,8 +1083,22 @@ try {
       maxLegendItem: ITEMS[maxLegendIndex].id,
       minOptionHeight: Math.round(minOptionHeight * 10) / 10,
       minButtonHeight: Math.round(minButtonHeight * 10) / 10,
+      minViewGutter: Math.round(minViewGutter * 10) / 10,
+      maxGutterSymmetryDiff: Math.round(maxGutterSymmetryDiff * 10) / 10,
+      minElementSafeEdge: Math.round(minElementSafeEdge * 10) / 10,
+      focusRingsChecked,
+      gutterRule: { safeGutterPx: SAFE_GUTTER, symmetryTolerancePx: GUTTER_SYMMETRY_TOLERANCE },
     });
   }
+
+  // 视口矩阵会在最后一题来回切换答案；确定性恢复到 ANSWER_PLAN 的末题答案后再提交。
+  await evaluate(`(() => {
+    document.querySelector('#question-nav button[data-index="29"]').click();
+    const target = document.querySelectorAll('#answer-options input[name=answer]')[${ANSWER_PLAN[29] - 1}];
+    if (!target.checked) target.closest('.likert-option').click();
+  })()`);
+  await waitUntil(`JSON.parse(localStorage.getItem(${JSON.stringify(STORAGE_KEY)})).answers[${JSON.stringify(ITEMS[29].id)}] === ${ANSWER_PLAN[29]}`);
+  await sleep(40);
 
   // 回到桌面主视口并提交。
   await cdp.send("Emulation.setDeviceMetricsOverride", {
@@ -1327,9 +1521,47 @@ try {
   assert.equal(mobileAssessment.footerReachable, true);
 
   // 移动端真实点击选项仍自动跳题。
+  const mobileBeforeAdvanceClick = await evaluate(`({
+    position: document.getElementById('question-position')?.textContent ?? '',
+    activeTag: document.activeElement?.tagName ?? null,
+    activeId: document.activeElement?.id ?? '',
+    visibility: document.visibilityState,
+    hasFocus: document.hasFocus(),
+  })`);
   await clickOptionByMouse(4);
   await waitUntil("document.getElementById('question-position').textContent === '第 2 / 30 题'", 3000);
-  await waitUntil("document.activeElement?.id === 'question-legend'");
+  try {
+    await waitUntil("document.activeElement?.id === 'question-legend'", 3000);
+  } catch (error) {
+    const active = await evaluate(`(() => {
+      const el = document.activeElement;
+      return {
+        tag: el?.tagName ?? null,
+        id: el?.id ?? '',
+        type: el?.getAttribute?.('type') ?? '',
+        position: document.getElementById('question-position')?.textContent ?? '',
+        feedback: document.getElementById('advance-feedback')?.textContent ?? '',
+        feedbackHidden: document.getElementById('advance-feedback')?.hidden ?? null,
+        legendTabIndex: document.getElementById('question-legend')?.getAttribute('tabindex'),
+        legendFocusTest: (() => {
+          const legend = document.getElementById('question-legend');
+          legend?.focus({ preventScroll: true });
+          return document.activeElement?.id ?? '';
+        })(),
+        draftIndex: (() => {
+          try { return JSON.parse(localStorage.getItem(${JSON.stringify(STORAGE_KEY)}))?.currentIndex ?? null; } catch { return null; }
+        })(),
+        visibility: document.visibilityState,
+        hasFocus: document.hasFocus(),
+      };
+    })()`);
+    const rafProbe = await evaluate(`new Promise((resolve) => {
+      let settled = false;
+      requestAnimationFrame(() => { settled = true; resolve('fired'); });
+      setTimeout(() => { if (!settled) resolve('timeout'); }, 250);
+    })`);
+    throw new Error(`${error?.message || String(error)}；before=${JSON.stringify(mobileBeforeAdvanceClick)}；active=${JSON.stringify(active)}；raf=${rafProbe}；runtimeErrors=${JSON.stringify(runtimeErrors)}；logErrors=${JSON.stringify(logErrors)}`);
+  }
   await sleep(150);
 
   // prefers-reduced-motion 下缩短延迟。
@@ -1447,7 +1679,8 @@ try {
       "manual previous cancels pending advance; rapid re-selection advances once",
       "editing an answered question still auto-advances and updates storage",
       "mid-flow reload restores draft, answers and current index",
-      "1366×768 / 1280×720 / 1440×900 / 1280×650: all 30 items and completion prompt fit one screen, controls within viewport and hit-testable",
+      "1440×705 / 1440×900 / 1366×768 / 1280×720 / 1280×650: all 30 items and completion prompt fit one screen, controls within viewport and hit-testable",
+      "desktop safe gutter: key elements and focus rings keep ≥20px from viewport edges, assessment container centered within 2px, no flush/clipped edges",
       "neutral five-dimension result page, radar SVG, full score table and required disclaimers",
       "JSON v2 and Canvas PNG downloads valid; print styles keep results",
       "retake/clear cancellation preserves data; confirmed clear removes only app keys",

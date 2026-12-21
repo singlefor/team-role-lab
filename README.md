@@ -49,9 +49,9 @@ v2 采用 **5 个中性连续维度 × 每维 6 题 = 30 道原创通用陈述**
 
 - **选择后自动跳下一题**：由原生 `change` 事件驱动（鼠标、触屏、键盘选中均生效），不监听 `keydown`，避免方向键切换焦点时误跳。
 - **可见反馈与单定时器守卫**：选中后先更新进度、题号和本地保存，显示约 300ms 的“已记录，即将进入下一题…”反馈再跳转；`prefers-reduced-motion: reduce` 时缩短为约 80ms。新的选择、题号导航、上一题/下一题、返回首页与提交都会取消旧定时器，防止重复跳题或与手动导航竞争。
-- **焦点与播报**：自动进入下一题后聚焦新题 `legend`，同步更新进度与 `aria-live` 状态；保留题号导航、上一题/下一题按钮；回改已答题也遵循同一规则。
+- **焦点与播报**：自动进入下一题后在渲染时同步聚焦新题干 `legend`（不依赖后台会被暂停的 `requestAnimationFrame`），同步更新进度与 `aria-live` 状态；保留题号导航、上一题/下一题按钮；回改已答题也遵循同一规则。
 - **最后一题不自动提交**：停留在第 30 题，提示“全部 30 题已答完，请点击‘检查并查看结果’提交”并突出提交按钮；若仍有缺答，提示缺答数量，点击提交会拒答并定位、聚焦题库顺序中的第一道未答/非法题。
-- **笔记本一屏答题**：在 `min-width: 960px` 且 `min-height: 600px` 时使用 `100dvh` 弹性布局 + `clamp()` + 小高度媒体查询压缩间距；在 1366×768、1280×720、1440×900 与保守的 1280×650 下，遍历全部 30 题及最后一题提示状态都满足 `scrollHeight <= innerHeight`、`scrollWidth <= innerWidth`，题干、五个选项、进度、导航与操作按钮都在视口内且可命中，选项与关键按钮高度 ≥ 44px；不使用 `overflow: hidden` 裁切内容。
+- **笔记本一屏答题与安全留白**：在 `min-width: 960px` 且 `min-height: 600px` 时使用 `100dvh` 弹性布局 + `clamp()` + 小高度媒体查询压缩间距；`main` 提供左右 28px 全局安全内边距，`.assessment-view` 以 `max-width: 1260px` + `margin: 0 auto` 居中。在 1440×705、1440×900、1366×768、1280×720 与保守的 1280×650 下，遍历全部 30 题及最后一题提示状态都满足 `scrollHeight <= innerHeight`、`scrollWidth <= innerWidth`；关键元素与视口左右边缘距离 ≥ 20px、主容器左右留白对称（差值 ≤ 2px）、选中态焦点环外扩后不被裁切；题干、五个选项、进度、导航与操作按钮都在视口内且可命中，选项与关键按钮高度 ≥ 44px；不使用 `overflow: hidden` 裁切内容。
 - **小屏与超矮窗口**：宽度 < 960px 或内高 < 600px 时恢复自然纵向滚动；375×812 移动端无横向溢出，内容完整可达。
 - 介绍页与结果页在内容超出视口时允许自然滚动，不隐藏或裁切正文与声明。
 - 原生 `fieldset`/`legend`/单选组、跳转主内容链接、可见焦点样式与 `prefers-reduced-motion` 支持。
@@ -103,9 +103,10 @@ E2E_URL=https://singlefor.github.io/team-role-lab/ node tests/e2e.mjs
 - 题库通用性防回归：职业/岗位词表、岗位预设均不得进入题面与维度解释；运行时代码不得出现旧角色名、角色代码、远程资源标签或网络 API。
 - 自动跳题纯函数与状态守卫：300ms/80ms 延迟、最后一题停留、非法题号拒绝、手动导航取消旧定时器、连续改选不重复跳转。
 - 真实 Chrome：介绍页 → 空提交定位 → 缺答时最后一题提交定位 → 鼠标与键盘选中自动跳题及焦点/进度/存储验证 → 取消竞争与连续改选 → 回改已答题 → 中途刷新恢复 → 最后一题不自动提交 → 一屏遍历 30 题与完成提示 → 提交进入五维结果页 → JSON/PNG 下载与打印 → 取消/确认清空 → 损坏与旧版存储回退 → 375px 移动端与减少动态效果 → 外部请求 0。
-- 一屏视口断言：1366×768、1280×720、1440×900、1280×650 下 `scrollHeight <= innerHeight`、`scrollWidth <= innerWidth`、关键控件在视口内、命中测试通过且高度 ≥ 44px。
+- 一屏视口断言：1440×705、1440×900、1366×768、1280×720、1280×650 下 `scrollHeight <= innerHeight`、`scrollWidth <= innerWidth`、关键控件在视口内、命中测试通过且高度 ≥ 44px；安全区断言要求关键元素左右距视口边缘 ≥ 20px、容器左右留白对称差值 ≤ 2px、每道题首尾选项的 focus ring 外扩边界均不裁切。
+- 视觉证据：修复前后真实 Chrome 截图与几何数据保存在 [docs/evidence/2026-12-22-assessment-gutter/](docs/evidence/2026-12-22-assessment-gutter/)；可用 `E2E_SCREENSHOT_DIR=docs/evidence/2026-12-22-assessment-gutter node tests/e2e.mjs` 重新生成 E2E 截图。
 
-任何可运行源码变更都必须先通过共享行为保全门。仓库 `.code-simplicity.json` 已绑定 `docs/planning/behavior-contract-v2.md`（在 v2 源码写入前单独提交为 Git 基线）：
+任何可运行源码变更都必须先通过共享行为保全门。仓库 `.code-simplicity.json` 已绑定 `docs/planning/behavior-contract-v3.md`（在本次布局修复源码写入前单独提交为 Git 基线；v2 契约保留为历史）：
 
 ```bash
 node "${CODEX_HOME:-$HOME/.codex}/skill-share/scripts/code_simplicity_gate.mjs" \
