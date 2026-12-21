@@ -1,5 +1,7 @@
 # 团队角色实验室 v1 规格
 
+> 历史文档：v1 的九角色、45 题与 Top 3 角色卡片模型已由 [`2026-12-21-team-role-lab-v2-spec.md`](./2026-12-21-team-role-lab-v2-spec.md) 替代。本文保留为 v1 设计与验证记录；自动跳题和一屏约束已并入 v2 规格。
+
 - 状态：已实现并部署
 - 日期：2026-12-21
 - 范围：`singlefor/team-role-lab` 静态站点、测试、文档与 GitHub Pages 发布

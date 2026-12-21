@@ -1,8 +1,8 @@
 {
-  "version": 1,
+  "version": 2,
   "behaviorPreservation": {
     "requiredFor": ["code", "dev", "test", "commit"],
-    "contract": "docs/planning/behavior-contract-v1.md",
+    "contract": "docs/planning/behavior-contract-v2.md",
     "command": "node tests/behavior-contract.test.mjs",
     "allowRemote": false,
     "timeoutMs": 60000
