@@ -1,6 +1,6 @@
 # 团队角色实验室 v1 规格
 
-- 状态：已确认，准备实施
+- 状态：已实现并部署
 - 日期：2026-12-21
 - 范围：`singlefor/team-role-lab` 静态站点、测试、文档与 GitHub Pages 发布
 - 替代关系：无历史规格；本文件是该仓库首份有效规格
@@ -136,4 +136,23 @@
 | 零远程资源与隐私 | `index.html`、CSP、静态扫描 | 网络请求记录与源码扫描 |
 | GitHub Pages 子路径部署 | 相对路径、`.nojekyll` | 线上 `curl` 与浏览器 |
 | 使用与科学边界文档 | `README.md`、页面、`docs/analysis.md` | 人工核对与链接检查 |
+
+## 10. 实施与验证结果
+
+- 行为契约基线提交：`421d7f4`；应用实现提交：`8d19935`。契约自基线后无差异。
+- 原创题库与角色说明：9 角色 × 5 题，每题组恰有 1 道反向题。
+- 纯函数/持久化/契约测试：`node --test tests/*.test.mjs`，24/24 通过。
+- 行为保全共享门：`code_simplicity_gate.mjs --stage test --changed --require-behavior-preservation` 返回 `PASS checked`。
+- 本地真实 Chrome：`node tests/e2e.mjs` 完成 45 题、输入区刷新恢复、Top 3、雷达图、9 行分数、JSON 与 1200×1600 PNG 下载、缺答定位、确认取消/确认清空、损坏存储回退与 375px 无横向溢出；外部请求 0。
+- 线上真实 Chrome：`E2E_URL=https://singlefor.github.io/team-role-lab/ npm run test:e2e` 通过同样 10 组检查，外部请求 0。
+- 线上静态核验：首页、`css/styles.css`、`js/app.js` 及 `roles/scoring/storage/export` 模块均返回 HTTP 200。
+- 创新台账：单题卡片候选 `exp-mxxdyfm3-14980cdc` 记录 `inconclusive`（软件行为通过，缺独立人工/心理测量验证）；分节长表 `exp-mxxdygck-89343c47` 与强制十分分配 `exp-mxxdyh3z-995a8bbb` 记录 `abandoned` 及重开条件。
+
+## 11. 发布结果与残余风险
+
+- GitHub Pages：`POST /repos/singlefor/team-role-lab/pages` 创建成功，发布源为 `main:/`。
+- 发布 URL：<https://singlefor.github.io/team-role-lab/>。
+- 首个发布构建：`built`，提交 `8d19935`，首页 HTTP 200。
+- 回滚：恢复上一提交并推送 `main`，或在仓库设置中取消 Pages 发布；无服务端用户数据。
+- 残余风险：没有独立用户研究、常模或心理测量学验证；自动化与截图检查为同作者验证，不能替代外部评审。Open Graph 使用本地 SVG，部分社交平台可能回退到文字卡片。
 

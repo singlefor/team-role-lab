@@ -68,6 +68,9 @@ npm run test:contract
 
 # 真实 Chrome CDP 端到端流程（自动寻找 macOS/Linux Chrome，也可设置 CHROME_PATH）
 npm run test:e2e
+
+# 对已部署站点执行同一套真实浏览器主流程
+E2E_URL=https://singlefor.github.io/team-role-lab/ npm run test:e2e
 ```
 
 测试覆盖：

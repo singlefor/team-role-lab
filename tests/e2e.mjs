@@ -38,6 +38,18 @@ const mime = {
   ".txt": "text/plain; charset=utf-8",
 };
 
+const externalUrl = process.env.E2E_URL
+  ? (() => {
+      const candidate = new URL(process.env.E2E_URL);
+      if (!["http:", "https:"].includes(candidate.protocol)) {
+        throw new Error("E2E_URL 只允许 http/https 地址");
+      }
+      candidate.hash = "";
+      candidate.search = "";
+      return candidate.href.replace(/\/?$/, "/");
+    })()
+  : null;
+
 const server = createServer((request, response) => {
   try {
     const pathname = decodeURIComponent(new URL(request.url, "http://127.0.0.1").pathname);
@@ -62,9 +74,17 @@ const server = createServer((request, response) => {
   }
 });
 
-await new Promise((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
-const port = server.address().port;
-const origin = `http://127.0.0.1:${port}`;
+let origin;
+let baseUrl;
+if (externalUrl) {
+  origin = new URL(externalUrl).origin;
+  baseUrl = externalUrl;
+} else {
+  await new Promise((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
+  const port = server.address().port;
+  origin = `http://127.0.0.1:${port}`;
+  baseUrl = `${origin}/`;
+}
 
 const profileDir = mkdtempSync(join(tmpdir(), "team-role-lab-chrome-"));
 const outputDir = mkdtempSync(join(tmpdir(), "team-role-lab-e2e-"));
@@ -142,7 +162,7 @@ class CdpClient {
 let chromeExit;
 const cleanup = () => {
   try {
-    server.close();
+    if (server.listening) server.close();
   } catch {}
   try {
     chrome.kill("SIGTERM");
@@ -259,7 +279,7 @@ try {
   };
 
   const startedAt = Date.now();
-  await cdp.send("Page.navigate", { url: `${origin}/` });
+  await cdp.send("Page.navigate", { url: baseUrl });
   await waitUntil("document.readyState === 'complete' && document.querySelectorAll('#roles-grid .role-card').length === 9");
 
   const introSnapshot = await evaluate(`({
@@ -442,6 +462,7 @@ try {
     ok: true,
     chrome: chromePath,
     origin,
+    baseUrl,
     elapsedMs,
     questionsAnswered: 45,
     scores: resultsSnapshot.meterValues,
