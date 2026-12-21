@@ -146,7 +146,12 @@ if (!appExists) {
     const html = readFileSync(join(root, "index.html"), "utf8");
     const jsFiles = ["js/app.js", "js/export.js", "js/scoring.js", "js/storage.js", "js/roles.js"];
     const css = readFileSync(join(root, "css/styles.css"), "utf8");
-    assert.doesNotMatch(html, /<(?:script|link|img|source|iframe)[^>]+(?:src|href)=["']https?:/i);
+    assert.doesNotMatch(html, /<script[^>]+src=["']https?:/i);
+    assert.doesNotMatch(
+      html,
+      /<link[^>]+rel=["'](?:stylesheet|preload|modulepreload|prefetch|icon)["'][^>]+href=["']https?:/i,
+    );
+    assert.doesNotMatch(html, /<(?:img|source|iframe)[^>]+src=["']https?:/i);
     assert.doesNotMatch(css, /(?:url\(|@import\s+)["']?https?:/i);
     for (const file of jsFiles) {
       const source = readFileSync(join(root, file), "utf8");

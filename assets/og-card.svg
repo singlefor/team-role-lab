@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-labelledby="title desc">
+  <title id="title">团队角色实验室</title>
+  <desc id="desc">把协作偏好，看清楚一点。45 道原创陈述，九种团队角色，零网络请求。</desc>
+  <rect width="1200" height="630" fill="#f4f0e7"/>
+  <circle cx="1080" cy="80" r="260" fill="#d94e32"/>
+  <circle cx="1090" cy="500" r="210" fill="#176f67" opacity=".92"/>
+  <circle cx="85" cy="610" r="180" fill="#e2a629" opacity=".35"/>
+  <g transform="translate(74 62)">
+    <rect width="58" height="58" rx="16" fill="#181c20"/>
+    <g fill="none" stroke="#f6f1e8" stroke-width="2">
+      <circle cx="29" cy="29" r="17"/>
+      <ellipse cx="29" cy="29" rx="9" ry="17" transform="rotate(60 29 29)"/>
+      <ellipse cx="29" cy="29" rx="9" ry="17" transform="rotate(120 29 29)"/>
+    </g>
+    <circle cx="29" cy="29" r="6" fill="#d94e32"/>
+  </g>
+  <text x="152" y="93" fill="#181c20" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="700" letter-spacing="2">团队角色实验室  TEAM ROLE LAB</text>
+  <text x="74" y="248" fill="#181c20" font-family="Songti SC, STSong, serif" font-size="86" font-weight="800">把协作偏好，</text>
+  <text x="74" y="352" fill="#b93c25" font-family="Songti SC, STSong, serif" font-size="96" font-weight="800">看清楚一点。</text>
+  <text x="78" y="426" fill="#4b5258" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="26">45 道原创陈述 · 九种团队角色 · 零网络请求</text>
+  <rect x="76" y="479" width="344" height="62" rx="31" fill="#181c20"/>
+  <text x="248" y="518" text-anchor="middle" fill="#fff" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="23" font-weight="700">结果只保存在你的浏览器</text>
+</svg>
+

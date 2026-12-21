@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-src 'none'">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#f4f0e7">
+  <title>团队角色实验室｜隐私优先的团队角色自评</title>
+  <meta name="description" content="用 45 道原创陈述反思你的团队协作偏好。全程本地计算，不上传、不追踪，提供九角色雷达图与可导出结果。">
+  <meta name="robots" content="index,follow">
+  <link rel="canonical" href="https://singlefor.github.io/team-role-lab/">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:site_name" content="团队角色实验室">
+  <meta property="og:title" content="团队角色实验室｜把协作偏好，看清楚一点">
+  <meta property="og:description" content="45 道原创陈述、九种团队角色、零网络请求。结果只保存在你的浏览器中。">
+  <meta property="og:url" content="https://singlefor.github.io/team-role-lab/">
+  <meta property="og:image" content="https://singlefor.github.io/team-role-lab/assets/og-card.svg">
+  <meta property="og:image:alt" content="团队角色实验室：隐私优先的九角色自评">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="团队角色实验室｜把协作偏好，看清楚一点">
+  <meta name="twitter:description" content="45 道原创陈述、九种团队角色、零网络请求。结果只保存在你的浏览器中。">
+  <meta name="twitter:image" content="https://singlefor.github.io/team-role-lab/assets/og-card.svg">
+  <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./css/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">跳到主要内容</a>
+
+  <header class="site-header">
+    <a class="brand" id="brand-link" href="#intro" aria-label="团队角色实验室首页">
+      <img src="./assets/logo.svg" width="44" height="44" alt="">
+      <span class="brand-copy">
+        <strong>团队角色实验室</strong>
+        <span>TEAM ROLE LAB</span>
+      </span>
+    </a>
+    <nav class="site-nav" aria-label="主导航">
+      <button class="nav-link" id="nav-intro" type="button">认识测评</button>
+      <button class="nav-link" id="nav-privacy" type="button">隐私说明</button>
+      <span class="local-pill"><span class="local-dot" aria-hidden="true"></span>仅存本机</span>
+    </nav>
+  </header>
+
+  <div class="global-alert" id="storage-alert" role="status" aria-live="polite" hidden>
+    <span id="storage-alert-text"></span>
+    <button id="storage-alert-close" type="button" aria-label="关闭提示">×</button>
+  </div>
+
+  <main id="main-content" tabindex="-1">
+    <section class="view intro-view" id="view-intro" aria-labelledby="intro-title">
+      <div class="hero">
+        <div class="hero-copy">
+          <p class="eyebrow">PRIVATE BY DESIGN · 约 7 分钟 · 45 题</p>
+          <h1 id="intro-title" tabindex="-1">把协作偏好，<br><span>看清楚一点。</span></h1>
+          <p class="hero-lead">不给你贴标签，也不替你下结论。用 45 道原创陈述，看看你在团队中最自然的贡献方式，以及可能忽略的另一面。</p>
+          <div class="hero-actions">
+            <button class="button button-primary" id="primary-action" type="button">开始测评</button>
+            <button class="button button-secondary" id="secondary-action" type="button" hidden>重新测评</button>
+          </div>
+          <ul class="trust-list" aria-label="隐私承诺">
+            <li>全程留在此设备</li>
+            <li>零追踪与远程资源</li>
+            <li>可随时清空</li>
+          </ul>
+        </div>
+
+        <div class="hero-art" aria-label="九种团队角色围绕协作中心连接">
+          <div class="orbit orbit-one" aria-hidden="true"></div>
+          <div class="orbit orbit-two" aria-hidden="true"></div>
+          <div class="hero-hub">
+            <span>9</span>
+            <small>种协作偏好</small>
+          </div>
+          <span class="orbit-tag tag-pl">PL 智多星</span>
+          <span class="orbit-tag tag-ri">RI 外交家</span>
+          <span class="orbit-tag tag-co">CO 协调员</span>
+          <span class="orbit-tag tag-sh">SH 推进者</span>
+          <span class="orbit-tag tag-me">ME 监督员</span>
+          <span class="orbit-tag tag-tw">TW 凝聚者</span>
+          <span class="orbit-tag tag-imp">IMP 实干家</span>
+          <span class="orbit-tag tag-cf">CF 完美主义者</span>
+          <span class="orbit-tag tag-sp">SP 专业师</span>
+        </div>
+      </div>
+
+      <div class="boundary-banner">
+        <span class="boundary-label">科学边界</span>
+        <p>受 Belbin 团队角色理论启发，非官方测评，未经心理测量学验证，仅供团队协作反思，不用于招聘、绩效或人事决策。</p>
+      </div>
+
+      <section class="intro-section" id="local-data-panel" aria-labelledby="local-data-title">
+        <div class="section-heading compact">
+          <p class="eyebrow">YOUR DEVICE, YOUR DATA</p>
+          <h2 id="local-data-title">你的答案，只属于这台设备</h2>
+        </div>
+        <div class="local-state-card">
+          <div>
+            <strong id="local-state-title">本机还没有测评记录</strong>
+            <p id="local-state-copy">开始后，草稿会自动保存在当前浏览器，刷新页面也能接着答。</p>
+          </div>
+          <button class="button button-quiet" id="clear-from-intro" type="button" hidden>清空本地数据</button>
+        </div>
+      </section>
+
+      <section class="intro-section" id="about" aria-labelledby="about-title">
+        <div class="section-heading">
+          <p class="eyebrow">WHAT IT IS / ISN'T</p>
+          <h2 id="about-title">测评是什么，不是什么</h2>
+        </div>
+        <div class="is-isnt-grid">
+          <article class="info-card info-card-yes">
+            <span class="card-kicker">它是</span>
+            <h3>一次结构化的自我观察</h3>
+            <ul>
+              <li>围绕日常协作偏好的一组自陈陈述</li>
+              <li>帮助你发现较常出现的贡献方式</li>
+              <li>启动一次关于分工、沟通与盲点的对话</li>
+            </ul>
+          </article>
+          <article class="info-card info-card-no">
+            <span class="card-kicker">它不是</span>
+            <h3>一份关于“你是什么人”的判决</h3>
+            <ul>
+              <li>不是能力、智力、人格或绩效的测量</li>
+              <li>不是官方认证或经过信效度检验的量表</li>
+              <li>不是招聘、晋升、淘汰或人事决策依据</li>
+            </ul>
+          </article>
+        </div>
+      </section>
+
+      <section class="intro-section" id="roles-section" aria-labelledby="roles-title">
+        <div class="section-heading with-note">
+          <div>
+            <p class="eyebrow">NINE LENSES</p>
+            <h2 id="roles-title">九个角色，九种观察角度</h2>
+          </div>
+          <p>每个人都会在不同情境下用到多种角色；这里看的是相对偏好，不是唯一归类。</p>
+        </div>
+        <div class="roles-grid" id="roles-grid"></div>
+      </section>
+
+      <section class="intro-section method-section" id="method" aria-labelledby="method-title">
+        <div class="section-heading">
+          <p class="eyebrow">HOW SCORING WORKS</p>
+          <h2 id="method-title">计分透明，不用黑箱</h2>
+        </div>
+        <ol class="method-steps">
+          <li>
+            <span class="step-number">01</span>
+            <div>
+              <h3>每题从“非常不同意”到“非常同意”</h3>
+              <p>选择最接近你通常状态的一项，不按“希望成为的样子”作答。</p>
+            </div>
+          </li>
+          <li>
+            <span class="step-number">02</span>
+            <div>
+              <h3>反向陈述会自动翻转</h3>
+              <p>正向题保留原值，反向题用 6 减去原值，使较高分始终表示该偏好更明显。</p>
+            </div>
+          </li>
+          <li>
+            <span class="step-number">03</span>
+            <div>
+              <h3>每角色换算到 0–100</h3>
+              <p>每角色 5 题；全部中立得 50 分。排序同分时按页面固定角色顺序，不引入随机性。</p>
+            </div>
+          </li>
+        </ol>
+      </section>
+
+      <section class="intro-section privacy-section" id="privacy" aria-labelledby="privacy-title">
+        <div class="privacy-copy">
+          <p class="eyebrow">PRIVACY BY ARCHITECTURE</p>
+          <h2 id="privacy-title">没有服务器，也没有“匿名上传”</h2>
+          <p>这个页面是纯静态文件。你写下的每个选择只进入当前浏览器的 <code>localStorage</code>；没有账号、Cookie、统计脚本、外部字体或网络接口。</p>
+          <p>你可以直接关闭页面。回到同一浏览器时，草稿会自动恢复；点击“清空本地数据”后，应用会移除本机保存的答题记录。</p>
+        </div>
+        <div class="privacy-facts" aria-label="隐私事实">
+          <div><strong>0</strong><span>运行时网络请求</span></div>
+          <div><strong>0</strong><span>第三方依赖</span></div>
+          <div><strong>1</strong><span>本地存储键</span></div>
+        </div>
+      </section>
+
+      <div class="closing-cta">
+        <div>
+          <p class="eyebrow">READY WHEN YOU ARE</p>
+          <h2>留出七分钟，换个角度看看自己。</h2>
+        </div>
+        <button class="button button-primary" id="bottom-start" type="button">开始测评</button>
+      </div>
+    </section>
+
+    <section class="view assessment-view" id="view-assessment" aria-labelledby="assessment-title" hidden>
+      <div class="assessment-layout">
+        <aside class="assessment-aside">
+          <p class="eyebrow">SELF-ASSESSMENT</p>
+          <h1 id="assessment-title">按第一反应作答</h1>
+          <p class="aside-lead">没有标准答案。请想你在真实团队中“通常怎样”，而不是“应该怎样”。</p>
+
+          <div class="progress-block">
+            <div class="progress-copy">
+              <span id="answered-count">0 / 45 已完成</span>
+              <span id="progress-percent">0%</span>
+            </div>
+            <progress id="assessment-progress" value="0" max="45" aria-label="答题进度">0 / 45</progress>
+          </div>
+
+          <div class="question-nav-wrap">
+            <h2>题号导航</h2>
+            <p><span class="legend-dot answered"></span>已答 <span class="legend-dot unanswered"></span>未答</p>
+            <div class="question-nav" id="question-nav" aria-label="题号导航"></div>
+          </div>
+
+          <div class="aside-actions">
+            <button class="button button-primary button-full" id="submit-assessment-primary" type="button">检查并查看结果</button>
+            <button class="button button-quiet button-full" id="return-intro" type="button">暂存并返回首页</button>
+          </div>
+        </aside>
+
+        <section class="question-panel" aria-label="当前题目">
+          <div class="question-topline">
+            <span class="role-chip" id="role-chip">PL · 智多星</span>
+            <span class="question-position" id="question-position">第 1 / 45 题</span>
+          </div>
+
+          <form id="question-form" novalidate>
+            <div class="form-error" id="form-error" role="alert" hidden></div>
+            <fieldset id="answer-fieldset">
+              <legend id="question-legend" tabindex="-1"></legend>
+              <p class="scale-hint">请选择最符合你通常表现的选项</p>
+              <div class="answer-options" id="answer-options"></div>
+            </fieldset>
+
+            <div class="question-actions">
+              <button class="button button-secondary" id="prev-question" type="button">上一题</button>
+              <button class="button button-primary" id="next-question" type="button">下一题</button>
+            </div>
+          </form>
+          <p class="autosave-status" id="autosave-status" aria-live="polite"></p>
+          <p class="keyboard-tip">提示：用 Tab 移动到选项后，可用方向键切换；进度与草稿会在每次选择后更新。</p>
+        </section>
+      </div>
+    </section>
+
+    <section class="view results-view" id="view-results" aria-labelledby="results-title" hidden>
+      <div class="results-heading">
+        <p class="eyebrow">YOUR COLLABORATION PREFERENCES</p>
+        <h1 id="results-title" tabindex="-1">你的角色组合，<br>已经显现。</h1>
+        <p class="results-summary" id="result-summary"></p>
+        <p class="results-meta" id="result-meta"></p>
+      </div>
+
+      <div class="result-storage-note" id="result-storage-note" role="status" hidden></div>
+
+      <div class="results-actions no-print" aria-label="结果操作">
+        <button class="button button-primary" id="download-png" type="button">下载结果卡片 PNG</button>
+        <button class="button button-secondary" id="download-json" type="button">导出 JSON</button>
+        <button class="button button-secondary" id="print-results" type="button">打印结果</button>
+        <button class="button button-quiet" id="edit-answers" type="button">修改答案</button>
+      </div>
+      <p class="action-status" id="result-action-status" aria-live="polite"></p>
+
+      <section class="results-section" aria-labelledby="top-three-title">
+        <div class="section-heading compact">
+          <p class="eyebrow">TOP THREE</p>
+          <h2 id="top-three-title">最常出现的前三种偏好</h2>
+        </div>
+        <div class="top-three-grid" id="top-three"></div>
+      </section>
+
+      <section class="results-section visual-results" aria-labelledby="visual-title">
+        <h2 class="sr-only" id="visual-title">九角色雷达图与全量分数</h2>
+        <article class="chart-card">
+          <div class="card-heading">
+            <div>
+              <p class="eyebrow">PROFILE MAP</p>
+              <h3>九角色雷达图</h3>
+            </div>
+            <span class="scale-note">外圈 100 · 中心 0</span>
+          </div>
+          <div class="radar-wrap" id="radar-chart"></div>
+        </article>
+        <article class="score-card">
+          <div class="card-heading">
+            <div>
+              <p class="eyebrow">FULL SCORES</p>
+              <h3>全量分数</h3>
+            </div>
+            <span class="scale-note">0–100</span>
+          </div>
+          <div class="score-table-wrap" id="score-table"></div>
+        </article>
+      </section>
+
+      <section class="interpretation-card" aria-labelledby="interpretation-title">
+        <div>
+          <p class="eyebrow">READ WITH CONTEXT</p>
+          <h2 id="interpretation-title">把结果当作对话的起点</h2>
+        </div>
+        <div>
+          <p>角色不是固定身份。任务阶段、团队规模与合作对象都会改变你更常使用哪一种贡献方式。</p>
+          <p class="score-note">分数仅供参考，侧重偏好而非能力。</p>
+          <p class="scientific-note">受 Belbin 团队角色理论启发，非官方测评，未经心理测量学验证，仅供团队协作反思，不用于招聘、绩效或人事决策。</p>
+        </div>
+      </section>
+
+      <div class="results-actions results-actions-bottom no-print" aria-label="结果与数据操作">
+        <button class="button button-secondary" id="retake-assessment" type="button">重新测评</button>
+        <button class="button button-danger" id="clear-from-results" type="button">清空本地数据</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div>
+      <strong>团队角色实验室 Team Role Lab</strong>
+      <p>受 Belbin 团队角色理论启发，非官方测评，未经心理测量学验证，仅供团队协作反思，不用于招聘、绩效或人事决策。</p>
+    </div>
+    <p>静态、本地、无追踪 · MIT License</p>
+  </footer>
+
+  <div class="sr-only" id="app-status" role="status" aria-live="polite" aria-atomic="true"></div>
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
+
