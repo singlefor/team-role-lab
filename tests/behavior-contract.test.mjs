@@ -20,7 +20,7 @@ import {
 } from "../js/storage.js";
 
 const root = process.cwd();
-const contractPath = join(root, "docs/planning/behavior-contract-v4.md");
+const contractPath = join(root, "docs/planning/behavior-contract-v5.md");
 const neutralAnswers = Object.fromEntries(ITEMS.map((item) => [item.id, 3]));
 const maximumAnswersFor = (dimensionId) => ({
   ...neutralAnswers,
@@ -32,14 +32,14 @@ const maximumAnswersFor = (dimensionId) => ({
   ),
 });
 
-test("B0 行为契约 v4 在源码写入前存在并声明成功与真实拒绝路径", () => {
+test("B0 行为契约 v5 在源码写入前存在并声明成功与真实拒绝路径", () => {
   const contract = readFileSync(contractPath, "utf8");
   assert.match(contract, /## 成功路径/);
   assert.match(contract, /## 真实拒绝路径/);
   assert.match(contract, /心理测量学/);
 });
 
-test("B6 多类型路由、命名空间隔离与旧数据安全回退", async () => {
+test("B6 多类型路由、新 team-role 命名空间、隔离与旧 7 题安全回退", async () => {
   const types = await import("../js/types.js");
   const storageModule = await import("../js/team-role-storage.js");
   assert.deepEqual(types.parseHash(""), { type: "profile", view: "intro" });
@@ -49,7 +49,11 @@ test("B6 多类型路由、命名空间隔离与旧数据安全回退", async ()
     view: "results",
   });
   assert.deepEqual(types.parseHash("#unknown/nope"), { type: "profile", view: "intro" });
-  assert.equal(storageModule.TEAM_ROLE_STORAGE_KEY, "team-role-lab:v3:team-role");
+  assert.equal(storageModule.TEAM_ROLE_STORAGE_KEY, "team-role-lab:v4:team-role");
+  assert.equal(
+    storageModule.LEGACY_TEAM_ROLE_STORAGE_KEY,
+    "team-role-lab:v3:team-role",
+  );
 
   const storage = createMemoryStorage();
   const profileDraft = {
@@ -69,9 +73,28 @@ test("B6 多类型路由、命名空间隔离与旧数据安全回退", async ()
   assert.equal(storageModule.clearTeamRoleAssessment(storage).ok, true);
   assert.deepEqual(loadAssessment(storage).data.answers, profileDraft.answers);
   assert.equal(storageModule.parseTeamRoleAssessment("{broken").issue, "invalid-json");
+
+  const legacyRecord = {
+    version: 1,
+    type: "team-role",
+    status: "draft",
+    answers: { q1: { PL: 10, SH: 0, RI: 0, CW: 0, ME: 0, TW: 0, CO: 0, FI: 0 } },
+    currentIndex: 0,
+    startedAt: "2026-12-27T00:00:00.000Z",
+    updatedAt: "2026-12-27T00:01:00.000Z",
+    completedAt: null,
+  };
+  const legacyStorage = createMemoryStorage({
+    [storageModule.LEGACY_TEAM_ROLE_STORAGE_KEY]: JSON.stringify(legacyRecord),
+  });
+  assert.deepEqual(storageModule.loadTeamRoleAssessment(legacyStorage), {
+    data: null,
+    issue: "legacy-questionnaire",
+  });
+  assert.equal(storageModule.parseTeamRoleAssessment(JSON.stringify(legacyRecord)).issue, "unsupported-version");
 });
 
-test("B7 团队角色题库、映射、强制十分与稳定矩阵", async () => {
+test("B7 14 题短陈述、数字单选、强制十分与 14 列稳定矩阵", async () => {
   const content = await import("../js/team-role.js");
   const scoring = await import("../js/team-role-scoring.js");
   const exportModule = await import("../js/export.js");
@@ -79,41 +102,61 @@ test("B7 团队角色题库、映射、强制十分与稳定矩阵", async () =>
   const roles = content.TEAM_ROLES;
   const questions = content.TEAM_ROLE_QUESTIONS;
   assert.equal(roles.length, 8);
-  assert.equal(questions.length, 7);
-  assert.ok(new Set(questions.map((question) => question.roleOrder.join(","))).size > 1);
+  assert.equal(questions.length, 14);
+  assert.equal(new Set(questions.map((question) => question.roleOrder.join(","))).size, 14);
+  for (const themeId of [
+    "contribution",
+    "weakness",
+    "collaboration",
+    "team-traits",
+    "satisfaction",
+    "challenge",
+    "friction",
+  ]) {
+    assert.equal(questions.filter((question) => question.themeId === themeId).length, 2);
+  }
   for (const question of questions) {
     assert.equal(new Set(question.roleOrder).size, 8);
     assert.equal(Object.keys(question.statements).length, 8);
+    for (const text of Object.values(question.statements)) {
+      const hanLength = (text.match(/\p{Script=Han}/gu) ?? []).length;
+      assert.ok(hanLength >= 10 && hanLength <= 22, `${question.id} 陈述长度 ${hanLength}：${text}`);
+    }
+  }
+  for (const role of roles) {
+    assert.equal(questions.filter((question) => question.roleOrder.includes(role.id)).length, 14);
   }
 
+  const pointPlan = [3, 1, 2, 4, 0, 0, 0, 0];
   const answers = Object.fromEntries(questions.map((question, index) => [
     question.id,
     Object.fromEntries(roles.map((role, roleIndex) => [
       role.id,
-      roleIndex === index % roles.length ? 10 : 0,
+      pointPlan[roleIndex],
     ])),
   ]));
   assert.equal(scoring.validateTeamRoleAnswers(answers).valid, true);
   const result = scoring.scoreTeamRole(answers);
   assert.equal(result.matrix.length, 8);
-  assert.equal(result.matrix[0].total, 10);
+  assert.equal(result.matrix[0].total, 56);
+  assert.equal(result.questionIds.length, 14);
   for (const row of result.matrix) {
-    assert.equal(row.byQuestion.length, 7);
+    assert.equal(row.byQuestion.length, 14);
     assert.equal(row.byQuestion.reduce((sum, value) => sum + value, 0), row.total);
   }
 
   const under = structuredClone(answers);
-  under.q1[roles[0].id] = 9;
+  under.q01[roles[0].id] = 2;
   assert.equal(scoring.validateTeamRoleAnswers(under).valid, false);
-  assert.equal(scoring.findFirstInvalidTeamRoleQuestionId(under), "q1");
+  assert.equal(scoring.findFirstInvalidTeamRoleQuestionId(under), "q01");
   const over = structuredClone(answers);
-  over.q2[roles[1].id] = 11;
+  over.q02[roles[1].id] = 2;
   assert.equal(scoring.validateTeamRoleAnswers(over).valid, false);
   const decimal = structuredClone(answers);
-  decimal.q3[roles[2].id] = 1.5;
+  decimal.q03[roles[2].id] = 1.5;
   assert.equal(scoring.validateTeamRoleAnswers(decimal).valid, false);
   const missing = structuredClone(answers);
-  delete missing.q4[roles[3].id];
+  delete missing.q04[roles[3].id];
   assert.equal(scoring.validateTeamRoleAnswers(missing).valid, false);
 
   const draft = storageModule.createNewTeamRoleAssessment(
@@ -131,8 +174,15 @@ test("B7 团队角色题库、映射、强制十分与稳定矩阵", async () =>
   );
   assert.equal(payload.type, "team-role");
   assert.equal(payload.schema, "team-role-lab-result/team-role-v1");
-  assert.equal(payload.matrix[0].byQuestion.length, 7);
+  assert.equal(payload.questionIds.length, 14);
+  assert.equal(payload.matrix[0].byQuestion.length, 14);
   assert.match(payload.method.disclaimer, /非官方/);
+
+  const teamApp = readFileSync(join(root, "js/team-role-app.js"), "utf8");
+  assert.doesNotMatch(teamApp, /type=["']range["']|team-stepper|data-adjust/);
+  assert.match(teamApp, /role="radiogroup"/);
+  assert.match(teamApp, /type="radio"/);
+  assert.match(teamApp, /\.checked\s*=\s*true|checked/);
 });
 
 test("B1 题库为五维各六题、每维两道反向题，且每维存在合法 100 分路径", () => {
