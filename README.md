@@ -1,6 +1,6 @@
 # 团队角色实验室 Team Role Lab
 
-一个隐私优先、零运行时依赖的静态自评 Web 应用，支持两套相互隔离的原创测评：默认用 30 道通用陈述给出五维协作画像；也可显式切换到 7 题团队角色测评，查看 8 个角色 × 7 道题的分配矩阵。
+一个隐私优先、零运行时依赖的静态自评 Web 应用，支持两套相互隔离的原创测评：默认用 30 道通用陈述给出五维协作画像；也可显式切换到 14 题团队角色测评，直接点选 0–10 数字给分，查看 8 个角色 × 14 道题的分配矩阵。
 
 线上地址：<https://singlefor.github.io/team-role-lab/>
 
@@ -11,12 +11,12 @@
 | type | 入口 | 题目与结果 | 本地存储 |
 | --- | --- | --- | --- |
 | `profile`（默认） | `#profile/intro` | 30 题五维中性连续画像、雷达图与解释 | `team-role-lab:v2` |
-| `team-role` | `#team-role/intro` | 7 道情境题、8 角色 0–10 分配、8×7 分数矩阵与 Top 3 解读 | `team-role-lab:v3:team-role` |
+| `team-role` | `#team-role/intro` | 14 道短情境题、0–10 数字点选、8×14 分数矩阵与 Top 3 解读 | `team-role-lab:v4:team-role` |
 
 - 页头使用原生分段按钮，在介绍、答题、结果页都可切换；当前类型同时写入 `#<type>/<view>`，刷新、前进后退和分享链接可还原。无 hash 或旧的 `#intro`、`#assessment`、`#results`、`#privacy` 按 `profile` 兼容；未知 type/view 安全回到 `profile/intro`。
 - 切入类型时优先显示该类型已完成的结果，其次恢复未完成草稿，否则进入该类型介绍；直接打开尚无数据的答题/结果 hash 会回到介绍。切换会取消五维版尚未触发的自动跳题定时器。
 - 两套题目、草稿、结果、重测、清空与导出使用独立命名空间和 schema。切换类型不会覆盖或删除另一类型数据；已答类型的上次结果会原样恢复。
-- 原 `team-role-lab:v1` 不会被套用为任何现题目答案；`team-role-lab:v2` 继续只作为 `profile` 数据识别。损坏 JSON、错误版本、未知字段/题号/角色或非法答案都安全回退，不伪造默认答案。
+- 原 `team-role-lab:v1` 不会被套用为任何现题目答案；`team-role-lab:v2` 继续只作为 `profile` 数据识别。旧团队角色键 `team-role-lab:v3:team-role`（7 题滑块版）识别为 `legacy-questionnaire`，提示重新测评且不混入新题；成功保存新草稿或显式清空时才会清理旧团队角色键。损坏 JSON、错误版本、未知字段/题号/角色或非法答案都安全回退，不伪造默认答案。
 
 ## 项目定位与重构原因
 
@@ -53,12 +53,14 @@ v2 采用 **5 个中性连续维度 × 每维 6 题 = 30 道原创通用陈述**
 
 团队角色固定使用 8 个公共角色结构并保留截图中的代码与中性中文名：`PL 智多星`、`SH 推进者`、`RI 外交家`、`CW 实干家`、`ME 监督员`、`TW 凝聚者`、`CO 协调员`、`FI 完美主义者`。
 
-- 7 道情境覆盖可贡献、可能弱点、与他人共事、团队特征、工作中的满足感、突发困难任务与协作摩擦；每题 8 条原创中文陈述显示为 A–H，不出现职业名词或岗位黑话。
-- 每题 A–H 到 8 个角色的映射都不同，答案按角色记录，而不是按字母位置计分。滑块和加减步进默认 0，每题 0–10 的整数和必须恰好等于 10，界面实时显示“已分配 x / 10”。
-- 提交时按 Q1–Q7 检查不足、超出、非整数与缺失；出现问题时拒绝生成结果，滚动并聚焦第一道不合格题，明确报出“还差/超出多少分”。输入控件另有 0–10 整数约束，存储恢复同样执行严格校验。
-- 结果矩阵固定 8 行，每行有角色代码与名称、总分以及按 Q1–Q7 顺序排列的 7 个单题得分；总分降序，同分按固定角色顺序稳定排序。代码在结果渲染前再次核对“每行 7 格之和 = 总分”。
+- 14 道短情境覆盖 7 个主题各两轮：可贡献、可能弱点、与他人共事、团队特征、满足感、突发困难任务与协作摩擦；每题 8 条原创中文短陈述显示为 A–H，10–22 个汉字、一句话，不出现职业名词或岗位黑话，学生与非职场人士也能代入。
+- 每题 A–H 到 8 个角色的映射两两不同（14 题共 14 种独立排列），每个角色在全题库出现 14 次；答案按角色记录，而不是按字母位置计分。
+- 每条陈述用一排 **0–10 单选数字按钮**一次点击给分，默认 0；保留 0 分以表达“不适用”（若最低为 1，8 条最低和 8 分将无法表达 0）。不使用拖动滑块、加减步进、下拉框或数字输入框。每题 8 条的整数和必须恰好等于 10，界面实时显示“已分配 x / 10 · 还差/超出 y 分 / 恰好 10 分”（`aria-live="polite"`）。
+- 每条陈述是语义化单选组（`role="radiogroup"` + 原生 `input[type="radio"]`/`<label>`），选中态同时用填充、2px 粗边和“✓”提示，不依赖单一颜色；键盘方向键与空格可操作，按钮可见标签均 ≥ 44×44px，focus ring 不被裁切。
+- 提交时按 Q1–Q14 检查不足、超出、非整数与缺失；出现问题时拒绝生成结果，滚动并聚焦第一道不合格题的题干，明确报出“还差/超出多少分”。存储恢复同样执行严格校验。
+- 结果矩阵固定 8 行，每行有角色代码与名称、总分以及按 Q1–Q14 顺序排列的 14 个单题得分；总分降序，同分按固定角色顺序稳定排序。代码在结果渲染前再次核对“每行 14 格之和 = 总分”。窄屏仅矩阵容器内部横向滚动并保持首列角色粘性，页面本身不横向溢出；打印样式展开全部列，不裁列。
 - 结果附 Top 3 角色的贡献、可能盲点与协作建议，并持续展示计分方法、非官方、非诊断和“不用于招聘、绩效或人事决策”声明。
-- 团队角色 JSON 使用 `team-role-lab-result/team-role-v1` schema，包含 `type: "team-role"`、每题角色分值、矩阵单元格、总分、排名与声明；JSON/PNG 文件名都标明 `team-role`。五维 JSON 仍使用 `team-role-lab-result/v2`，文件名标明 `profile`。
+- 团队角色 JSON 使用 `team-role-lab-result/team-role-v1` schema，包含 `type: "team-role"`、14 题逐角色分值、14 格矩阵、总分、排名与声明；JSON/PNG 文件名都标明 `team-role`，PNG 结果卡展示 8×14 完整矩阵与 Top 3 解读。五维 JSON 仍使用 `team-role-lab-result/v2`，文件名标明 `profile`。
 
 ## 五维结果页
 
@@ -79,17 +81,17 @@ v2 采用 **5 个中性连续维度 × 每维 6 题 = 30 道原创通用陈述**
 - 介绍页与结果页在内容超出视口时允许自然滚动，不隐藏或裁切正文与声明。
 - 原生 `fieldset`/`legend`/单选组、跳转主内容链接、可见焦点样式与 `prefers-reduced-motion` 支持。
 
-团队角色版继续使用 `fieldset/legend`，每条陈述具名关联范围滑块与当前值输出；总分、校验错误和导航状态通过 `aria-live` 宣布。桌面采用两列陈述网格，1366×768 与 1280×720 的已答状态保持单屏；375px 恢复自然纵向滚动，控件高度 ≥ 44px，滑块键盘焦点环完整可见。矩阵与 Top 3 在窄屏按自然阅读顺序展示，不裁切、不横向溢出。
+团队角色版继续使用 `fieldset/legend`，每条陈述是带 `aria-labelledby` 的单选组，数字按钮选中态由原生 `checked` 表达，当前值、已分配总分与校验错误通过 `aria-live` 宣布。桌面采用单列 8 行紧凑布局（左侧字母与短陈述、右侧 0–10 数字按钮），1366×768、1280×720 与 1440×705 的已答状态保持单屏且无裁切；1024 与 375px 允许自然纵向滚动，控件均 ≥ 44px、键盘焦点环完整可见、页面无横向溢出。
 
 ## 隐私与本地数据
 
 - 纯静态站点，无后端、无账号、无 Cookie、无统计/追踪、无外部字体、CDN、远程脚本或图片；运行时网络请求为 0。
 - 严格 CSP：`default-src 'self'`、`script-src 'self'`、`style-src 'self'`、`img-src 'self' data: blob:`、`connect-src 'none'`、`font-src 'self'`；全部资源使用相对路径，适配 `/team-role-lab/` 子路径。
 - 五维版存储键：`team-role-lab:v2`（`version: 2`）。草稿在每次选择、跳题时自动保存，刷新或重新打开可从原位置续答；完成后结果可随时打开、重新计算与导出。
-- 团队角色存储键：`team-role-lab:v3:team-role`（`version: 1`，`type: "team-role"`），保存 7 题 × 8 角色的草稿、当前位置、状态与时间。两个命名空间的读写、校验、重测和清空互不串用。
-- 旧版键 `team-role-lab:v1` 不会被迁移或套用到新题目：页面会提示“上一版九角色测评记录…请重新测评”，安全回退为空白状态。
+- 团队角色存储键：`team-role-lab:v4:team-role`（`version: 2`，`type: "team-role"`），保存 14 题 × 8 角色的草稿、当前位置、状态与时间。两个命名空间的读写、校验、重测和清空互不串用。
+- 旧版键 `team-role-lab:v3:team-role`（7 题滑块版）不会被迁移或套用到 14 题：页面提示“检测到旧版 7 题团队角色记录…请重新测评”，安全回退为空白状态；新草稿保存成功或清空时清理旧键。更旧的 `team-role-lab:v1` 同样不会迁移，提示“上一版九角色测评记录…请重新测评”。
 - 损坏 JSON、版本不符、未知题号、非法答案、越界位置或存储异常均安全降级，不伪造默认答案；存储被禁用时降级为仅当前页面状态并明确提示。
-- “重新测评”和“清空本地数据”均需原生确认；取消不改变数据。五维版清空只处理 profile 的 v2 与旧版 v1 键；团队角色版只处理自己的 v3 命名空间，均不触碰另一类型或其他应用键。
+- “重新测评”和“清空本地数据”均需原生确认；取消不改变数据。五维版清空只处理 profile 的 v2 与旧版 v1 键；团队角色版只处理自己的 v4 与旧 v3 键，均不触碰另一类型或其他应用键。
 
 ## 本地运行
 
@@ -130,11 +132,11 @@ E2E_URL=https://singlefor.github.io/team-role-lab/ node tests/e2e.mjs
 - 自动跳题纯函数与状态守卫：300ms/80ms 延迟、最后一题停留、非法题号拒绝、手动导航取消旧定时器、连续改选不重复跳转。
 - 真实 Chrome：介绍页 → 空提交定位 → 缺答时最后一题提交定位 → 鼠标与键盘选中自动跳题及焦点/进度/存储验证 → 取消竞争与连续改选 → 回改已答题 → 中途刷新恢复 → 最后一题不自动提交 → 一屏遍历 30 题与完成提示 → 提交进入五维结果页 → JSON/PNG 下载与打印 → 取消/确认清空 → 损坏与旧版存储回退 → 375px 移动端与减少动态效果 → 外部请求 0。
 - 一屏视口断言：1440×705、1440×900、1366×768、1280×720、1280×650 下 `scrollHeight <= innerHeight`、`scrollWidth <= innerWidth`、关键控件在视口内、命中测试通过且高度 ≥ 44px；安全区断言要求关键元素左右距视口边缘 ≥ 20px、容器左右留白对称差值 ≤ 2px、每道题首尾选项的 focus ring 外扩边界均不裁切。
-- 团队角色纯函数：7 题映射完整且逐题打乱、0–10 整数与恰好 10 分校验、不足/超出/非整数/缺失拒绝、逐角色总分、Q1–Q7 单元格、稳定排序、命名空间/旧 key/损坏回退、hash 路由与 team-role JSON schema。
-- 团队角色真实 Chrome：显式切换 → 超过 10 分与不足 10 分分别拒绝并定位 → 7 题各 10 分成功 → 8×7 矩阵及行和/降序核对 → 刷新恢复 → 五维草稿与自动跳题 → 切回团队角色结果仍在 → 历史前进后退 → JSON/PNG 导出 → 零外部请求、零运行时错误、无横向溢出；1366×768 与 1280×720 单屏、375px 控件高度/滚动和滑块焦点环均有断言。
-- 视觉证据：多类型版截图与证据索引保存在 [docs/evidence/2026-12-27-multi-type/](docs/evidence/2026-12-27-multi-type/)；五维留白历史证据保留在 [docs/evidence/2026-12-22-assessment-gutter/](docs/evidence/2026-12-22-assessment-gutter/)；可用 `E2E_SCREENSHOT_DIR=docs/evidence/2026-12-27-multi-type node tests/e2e.mjs` 重新生成。
+- 团队角色纯函数：14 题 7 主题各两轮、112 条短陈述长度与去职业词、14 种互不相同的角色映射、每角色出现 14 次、0–10 整数按钮与恰好 10 分校验、不足/超出/非整数/缺失拒绝并定位、逐角色总分、Q1–Q14 单元格与题序、稳定排序、v4 命名空间/旧 v3 键提示/损坏回退、hash 路由与 team-role JSON schema。
+- 团队角色真实 Chrome：显式切换与旧版 7 题提示 → 第 1 题点 10 与 1 超出被拒并聚焦 → 点回 0 合格 → 方向键/空格与 focus ring → 第 2 题 9 分不足被拒并聚焦 → 3+1+2+4 补满 → 第 3–14 题逐题点选 → 8×14 矩阵、行和与降序核对 → 刷新恢复 → 五维草稿与自动跳题 → 切回团队角色结果仍在 → 历史前进后退 → JSON/PNG 导出 → 零外部请求、零运行时错误、无横向溢出；1366×768、1280×720、1440×705 单屏、1024×768 自然滚动、375px 无横向溢出、44px 按钮、选中态/焦点环、矩阵首列粘性与打印不裁列、导出 PNG 均有断言。
+- 视觉证据：本次数字单选与 14 题证据保存在 [docs/evidence/2026-12-27-numeric-choice/](docs/evidence/2026-12-27-numeric-choice/)；多类型版证据保留在 [docs/evidence/2026-12-27-multi-type/](docs/evidence/2026-12-27-multi-type/)；五维留白历史证据保留在 [docs/evidence/2026-12-22-assessment-gutter/](docs/evidence/2026-12-22-assessment-gutter/)；可用 `E2E_SCREENSHOT_DIR=docs/evidence/2026-12-27-numeric-choice node tests/e2e.mjs` 重新生成。
 
-任何可运行源码变更都必须先通过共享行为保全门。仓库 `.code-simplicity.json` 已绑定 `docs/planning/behavior-contract-v4.md`（在本次多类型源码写入前单独提交为 Git 基线；旧契约保留为历史）：
+任何可运行源码变更都必须先通过共享行为保全门。仓库 `.code-simplicity.json` 已绑定 `docs/planning/behavior-contract-v5.md`（在本次数字单选与扩充源码写入前单独提交为 Git 基线；v4 及更旧契约保留为历史）：
 
 ```bash
 node "${CODEX_HOME:-$HOME/.codex}/skill-share/scripts/code_simplicity_gate.mjs" \
@@ -154,7 +156,7 @@ node "${CODEX_HOME:-$HOME/.codex}/skill-share/scripts/code_simplicity_gate.mjs" 
 │   ├── navigation.js              # 自动跳题延迟与最后一题边界（纯函数）
 │   ├── storage.js                 # v2 schema、旧版回退、内存降级与清空
 │   ├── types.js                   # 双 type 模型、hash 路由与兼容解析
-│   ├── team-role.js               # 8 角色、7 道原创情境题与逐题字母映射
+│   ├── team-role.js               # 8 角色、14 道原创短情境题、题序与逐题字母映射
 │   ├── team-role-scoring.js       # 严格分配校验、矩阵与稳定排序
 │   ├── team-role-storage.js       # team-role 命名空间与安全恢复
 │   ├── export.js                  # 两类 JSON 与本地 Canvas PNG
@@ -206,7 +208,8 @@ E2E_URL=https://singlefor.github.io/team-role-lab/ node tests/e2e.mjs
 - 未经本土心理测量学验证：没有中文常模、重测信度、内部一致性、结构效度或测量不变性证据，也不提供诊断或能力判断。
 - 30 题短量表只适合粗略的相对倾向与自我反思，不能用于招聘、晋升、淘汰、绩效考核或任何高利害决策。
 - 团队角色版沿用公共的八角色概念与代码作为反思框架，但与任何官方评估、授权或常模无关；它不是 Belbin 官方测评，也不代表相关权利人认可。
-- 团队角色的 7 道情境与 0–10 分配规则尚未经过本土心理测量学验证；原创题库只经过产品、可读性、通用性与程序计分检查，尚未完成独立专家审定或跨群体认知访谈。
+- 团队角色的 14 道情境与 0–10 整数点选分配规则尚未经过本土心理测量学验证；原创题库只经过产品、可读性、通用性与程序计分检查，尚未完成独立专家审定或跨群体认知访谈。
+- 旧版 `team-role-lab:v3:team-role`（7 题滑块版）草稿/结果不会迁移到 14 题新题库，只提示重新测评；学生在非职场情境可代入性仍建议通过真实用户访谈复核。
 - 每题固定分配 10 分会放大相对取舍，结果容易受当下团队情境影响；总分只表示本次注意分配，不是能力、人格或团队地位。
 - 自评会受当下状态、社会赞许、自我认知与情境影响；重复测评有变化是正常的。
 - 五个维度并非互斥类型，但分数呈现仍可能被误读为“越高越好”；页面已反复说明高/低都不等于能力高低，用户仍需自行保留这一边界。
@@ -219,8 +222,8 @@ E2E_URL=https://singlefor.github.io/team-role-lab/ node tests/e2e.mjs
 
 - 原站分析与 v1/v2 设计取舍：[docs/analysis.md](docs/analysis.md)
 - 调研索引与结论：[docs/research/README.md](docs/research/README.md)
-- 当前多类型产品规格：[docs/planning/2026-12-27-team-role-lab-multi-type-spec.md](docs/planning/2026-12-27-team-role-lab-multi-type-spec.md)
-- 当前行为保全契约：[docs/planning/behavior-contract-v4.md](docs/planning/behavior-contract-v4.md)
-- 历史规格与契约：[docs/planning/2026-12-21-team-role-lab-v2-spec.md](docs/planning/2026-12-21-team-role-lab-v2-spec.md)、[docs/planning/2026-12-22-assessment-gutter-hotfix-spec.md](docs/planning/2026-12-22-assessment-gutter-hotfix-spec.md)、[docs/planning/behavior-contract-v2.md](docs/planning/behavior-contract-v2.md)、[docs/planning/behavior-contract-v3.md](docs/planning/behavior-contract-v3.md)
+- 当前产品规格：[docs/planning/2026-12-27-team-role-lab-numeric-choice-spec.md](docs/planning/2026-12-27-team-role-lab-numeric-choice-spec.md)（替代并叠加在多类型规格之上）
+- 当前行为保全契约：[docs/planning/behavior-contract-v5.md](docs/planning/behavior-contract-v5.md)
+- 历史规格与契约：[docs/planning/2026-12-27-team-role-lab-multi-type-spec.md](docs/planning/2026-12-27-team-role-lab-multi-type-spec.md)、[docs/planning/2026-12-21-team-role-lab-v2-spec.md](docs/planning/2026-12-21-team-role-lab-v2-spec.md)、[docs/planning/2026-12-22-assessment-gutter-hotfix-spec.md](docs/planning/2026-12-22-assessment-gutter-hotfix-spec.md)、[docs/planning/behavior-contract-v4.md](docs/planning/behavior-contract-v4.md)、[docs/planning/behavior-contract-v2.md](docs/planning/behavior-contract-v2.md)、[docs/planning/behavior-contract-v3.md](docs/planning/behavior-contract-v3.md)
 
 本项目以 [MIT License](LICENSE) 发布。Belbin 是相关权利人的名称，仅出现在调研与历史分析中；本项目不使用其作为产品名，也不代表获得认可或授权。
