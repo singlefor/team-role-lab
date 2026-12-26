@@ -663,6 +663,13 @@ try {
   })()`);
 
   const resetScroll = () => evaluate("window.scrollTo({ top: 0, left: 0, behavior: 'instant' })");
+  const scrollBelowHeader = (selector) => evaluate(`(() => {
+    const target = document.querySelector(${JSON.stringify(selector)});
+    const header = document.querySelector('.site-header');
+    if (!target || !header) return;
+    const top = target.getBoundingClientRect().top + window.scrollY - header.getBoundingClientRect().height - 12;
+    window.scrollTo({ top: Math.max(0, top), left: 0, behavior: 'instant' });
+  })()`);
 
   const primeKeyboardModality = async () => {
     await evaluate("document.activeElement?.blur?.()");
@@ -1307,7 +1314,7 @@ try {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
     const rect = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
     const cards = [...document.querySelectorAll('#dimension-cards .result-dimension')].map(rect);
-    const actions = [...document.querySelectorAll('.results-actions.no-print .button')].map(rect);
+    const actions = [...document.querySelectorAll('#view-results .results-actions.no-print .button')].map(rect);
     const table = rect(document.querySelector('#score-table table'));
     const scrollHeight = doc.scrollHeight;
     window.scrollTo({ top: scrollHeight, behavior: 'instant' });
@@ -1595,6 +1602,289 @@ try {
   await sleep(460);
   await screenshot("assessment-mobile.png");
 
+  // 多类型 E2E：团队角色完整成功/拒绝路径、矩阵、刷新/历史与两类型隔离。
+  await evaluate("localStorage.clear()");
+  await cdp.send("Emulation.setDeviceMetricsOverride", {
+    width: 1366,
+    height: 768,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await cdp.send("Page.navigate", { url: `${baseUrl}#team-role/intro` });
+  await waitUntil("document.readyState === 'complete' && !document.getElementById('view-team-intro').hidden", 16000);
+  assert.equal(await evaluate("document.querySelector('[data-type-switch=\"team-role\"]').getAttribute('aria-pressed')"), "true");
+  assert.equal(await evaluate("location.hash"), "#team-role/intro");
+  await screenshot("team-intro-1366x768.png");
+  await cdp.send("Emulation.setDeviceMetricsOverride", {
+    width: 375,
+    height: 812,
+    deviceScaleFactor: 1,
+    mobile: true,
+  });
+  await resetScroll();
+  await sleep(120);
+  const teamIntroMobile = await evaluate(`({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+    actionHeight: document.getElementById('team-primary-action').getBoundingClientRect().height,
+  })`);
+  assert.ok(teamIntroMobile.scrollWidth <= teamIntroMobile.innerWidth + 1);
+  assert.ok(teamIntroMobile.actionHeight >= 44);
+  await screenshot("team-intro-375x812.png");
+  await cdp.send("Emulation.setDeviceMetricsOverride", {
+    width: 1366,
+    height: 768,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await sleep(150);
+  await resetScroll();
+  await clickSelectorByMouse("#team-primary-action");
+  await waitUntil("!document.getElementById('view-team-assessment').hidden && document.querySelectorAll('#team-statement-grid input[type=range]').length === 8");
+  assert.equal(await evaluate("document.getElementById('team-answer-fieldset').tagName"), "FIELDSET");
+  assert.equal(await evaluate("document.getElementById('team-question-legend').tagName"), "LEGEND");
+  assert.equal(await evaluate("document.querySelectorAll('#team-statement-grid input[type=range]').length"), 8);
+
+  const setTeamPoints = async (index, values) => {
+    await evaluate(`(() => {
+      const inputs = [...document.querySelectorAll('#team-statement-grid input[type=range]')];
+      ${JSON.stringify(values)}.forEach((value, itemIndex) => {
+        inputs[itemIndex].value = String(value);
+        inputs[itemIndex].dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    })()`);
+  };
+  await setTeamPoints(0, [10, 1]);
+  assert.match(await evaluate("document.getElementById('team-allocation').textContent"), /已分配\s*11\s*\/\s*10/);
+  await clickSelectorByMouse("#team-submit-assessment");
+  await waitUntil("!document.getElementById('team-form-error').hidden && document.getElementById('team-form-error').textContent.includes('超出 10 分')");
+  assert.match(await evaluate("document.getElementById('team-form-error').textContent"), /第 1 题.*超出 10 分.*多 1 分/);
+  assert.equal(await evaluate("document.activeElement?.id"), "team-question-legend");
+
+  await setTeamPoints(0, [10, 0]);
+  await evaluate("document.getElementById('team-next-question').click()");
+  await waitUntil("document.getElementById('team-question-position').textContent === '第 2 / 7 题'");
+  await setTeamPoints(0, [9]);
+  await evaluate("document.getElementById('team-submit-assessment').click()");
+  await waitUntil("document.getElementById('team-form-error').textContent.includes('不足 10 分') && document.getElementById('team-question-position').textContent === '第 2 / 7 题'");
+  assert.match(await evaluate("document.getElementById('team-form-error').textContent"), /第 2 题.*不足 10 分.*还差 1 分/);
+  assert.equal(await evaluate("document.activeElement?.id"), "team-question-legend");
+
+  for (let questionIndex = 1; questionIndex < 7; questionIndex += 1) {
+    if (questionIndex > 1) {
+      await evaluate("document.getElementById('team-next-question').click()");
+      await waitUntil(`document.getElementById('team-question-position').textContent === '第 ${questionIndex + 1} / 7 题'`);
+    }
+    await setTeamPoints(questionIndex, [10]);
+    assert.match(await evaluate("document.getElementById('team-allocation').textContent"), /已分配\s*10\s*\/\s*10/);
+  }
+  await resetScroll();
+  await sleep(120);
+  const teamAssessmentLayout = await evaluate(`(() => {
+    const rect = (selector) => {
+      const r = document.querySelector(selector).getBoundingClientRect();
+      return { left: r.left, right: r.right, width: r.width, height: r.height };
+    };
+    return {
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+      panel: rect('#view-team-assessment .team-question-panel'),
+      submit: rect('#team-submit-assessment'),
+      minRangeHeight: Math.min(...[...document.querySelectorAll('#team-statement-grid input[type=range]')].map((node) => node.getBoundingClientRect().height)),
+      scrollHeight: document.documentElement.scrollHeight,
+      innerHeight: window.innerHeight,
+    };
+  })()`);
+  const teamAssessmentLayoutText = JSON.stringify(teamAssessmentLayout);
+  assert.ok(teamAssessmentLayout.scrollWidth <= teamAssessmentLayout.innerWidth + 1, teamAssessmentLayoutText);
+  assert.ok(
+    teamAssessmentLayout.panel.left >= 20 && teamAssessmentLayout.panel.right <= teamAssessmentLayout.innerWidth - 20,
+    teamAssessmentLayoutText,
+  );
+  assert.ok(teamAssessmentLayout.submit.left >= 20 && teamAssessmentLayout.submit.height >= 44, teamAssessmentLayoutText);
+  assert.ok(teamAssessmentLayout.minRangeHeight >= 44, teamAssessmentLayoutText);
+  assert.ok(teamAssessmentLayout.scrollHeight <= teamAssessmentLayout.innerHeight + 1, teamAssessmentLayoutText);
+  await screenshot("team-assessment-1366x768.png");
+
+  await cdp.send("Input.dispatchKeyEvent", {
+    type: "keyDown",
+    key: "Tab",
+    code: "Tab",
+    windowsVirtualKeyCode: 9,
+  });
+  await cdp.send("Input.dispatchKeyEvent", {
+    type: "keyUp",
+    key: "Tab",
+    code: "Tab",
+    windowsVirtualKeyCode: 9,
+  });
+  await evaluate("document.querySelector('#team-statement-grid input[type=range]').focus()");
+  const teamRangeFocus = await evaluate(`(() => {
+    const active = document.activeElement;
+    const panel = document.querySelector('#view-team-assessment .team-question-panel');
+    const rect = active.getBoundingClientRect();
+    const panelRect = panel.getBoundingClientRect();
+    const styles = getComputedStyle(active);
+    const spread = (parseFloat(styles.outlineWidth) || 0) + (parseFloat(styles.outlineOffset) || 0);
+    return {
+      isRange: active.matches('#team-statement-grid input[type=range]'),
+      focusVisible: active.matches(':focus-visible'),
+      outlineWidth: parseFloat(styles.outlineWidth) || 0,
+      left: rect.left - spread,
+      right: rect.right + spread,
+      panelLeft: panelRect.left,
+      panelRight: panelRect.right,
+    };
+  })()`);
+  assert.ok(teamRangeFocus.isRange && teamRangeFocus.focusVisible, "团队角色滑块应有可见键盘焦点");
+  assert.ok(teamRangeFocus.outlineWidth >= 3);
+  assert.ok(teamRangeFocus.left >= teamRangeFocus.panelLeft - 0.5 && teamRangeFocus.right <= teamRangeFocus.panelRight + 0.5);
+  await screenshot("team-assessment-1366x768-focus.png");
+
+  await cdp.send("Emulation.setDeviceMetricsOverride", {
+    width: 1280,
+    height: 720,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await resetScroll();
+  await sleep(150);
+  const teamAssessment720 = await evaluate(`({
+    scrollHeight: document.documentElement.scrollHeight,
+    innerHeight: window.innerHeight,
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+  })`);
+  assert.ok(teamAssessment720.scrollHeight <= teamAssessment720.innerHeight + 1);
+  assert.ok(teamAssessment720.scrollWidth <= teamAssessment720.innerWidth + 1);
+  await screenshot("team-assessment-1280x720.png");
+  await cdp.send("Emulation.setDeviceMetricsOverride", {
+    width: 375,
+    height: 812,
+    deviceScaleFactor: 1,
+    mobile: true,
+  });
+  await resetScroll();
+  await sleep(150);
+  const teamAssessmentMobile = await evaluate(`({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+    minControlHeight: Math.min(...[...document.querySelectorAll('#team-statement-grid input[type=range], #team-statement-grid button')].map((node) => node.getBoundingClientRect().height)),
+  })`);
+  assert.ok(teamAssessmentMobile.scrollWidth <= teamAssessmentMobile.innerWidth + 1);
+  assert.ok(teamAssessmentMobile.minControlHeight >= 44);
+  await screenshot("team-assessment-375x812.png");
+  await scrollBelowHeader("#team-question-legend");
+  await sleep(120);
+  await screenshot("team-questions-375x812.png");
+  await cdp.send("Emulation.setDeviceMetricsOverride", {
+    width: 1366,
+    height: 768,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await resetScroll();
+  await sleep(150);
+
+  await clickSelectorByMouse("#team-submit-assessment");
+  await waitUntil("!document.getElementById('view-team-results').hidden && document.querySelectorAll('#team-matrix tbody tr').length === 8");
+  await sleep(140);
+  const teamMatrix = await evaluate(`(() => ({
+    hash: location.hash,
+    rows: [...document.querySelectorAll('#team-matrix tbody tr')].map((row) => ({
+      code: row.dataset.roleCode,
+      total: Number(row.querySelector('[data-total]').dataset.total),
+      cells: [...row.querySelectorAll('[data-question]')].map((cell) => Number(cell.textContent)),
+    })),
+    disclaimer: document.querySelector('.team-role-interpretation').innerText,
+  }))()`);
+  assert.equal(teamMatrix.hash, "#team-role/results");
+  assert.equal(teamMatrix.rows.length, 8);
+  assert.ok(teamMatrix.rows.every((row) => row.cells.length === 7));
+  assert.ok(teamMatrix.rows.every((row) => row.cells.reduce((sum, value) => sum + value, 0) === row.total));
+  assert.ok(teamMatrix.rows.every((row, index) => index === 0 || teamMatrix.rows[index - 1].total >= row.total));
+  assert.match(teamMatrix.disclaimer, /非官方/);
+  assert.match(teamMatrix.disclaimer, /不用于招聘、绩效或人事决策/);
+  const teamStorageCompleted = await evaluate("localStorage.getItem('team-role-lab:v3:team-role')");
+  await screenshot("team-results-1366x768.png");
+  await scrollBelowHeader("#team-matrix-title");
+  await sleep(120);
+  await screenshot("team-matrix-1366x768.png");
+  await scrollBelowHeader("#team-top-title");
+  await sleep(120);
+  await screenshot("team-interpretation-1366x768.png");
+  await resetScroll();
+  await cdp.send("Emulation.setDeviceMetricsOverride", {
+    width: 1440,
+    height: 705,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await sleep(120);
+  await screenshot("team-results-1440x705.png");
+  await cdp.send("Emulation.setDeviceMetricsOverride", {
+    width: 375,
+    height: 812,
+    deviceScaleFactor: 1,
+    mobile: true,
+  });
+  await sleep(120);
+  const teamMobile = await evaluate(`({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+    matrixLeft: document.getElementById('team-matrix').getBoundingClientRect().left,
+    matrixRight: document.getElementById('team-matrix').getBoundingClientRect().right,
+  })`);
+  assert.ok(teamMobile.scrollWidth <= teamMobile.innerWidth + 1);
+  assert.ok(teamMobile.matrixLeft >= -1 && teamMobile.matrixRight <= teamMobile.innerWidth + 1);
+  await screenshot("team-results-375x812.png");
+  await scrollBelowHeader("#team-matrix-title");
+  await sleep(120);
+  await screenshot("team-matrix-375x812.png");
+  await scrollBelowHeader("#team-top-title");
+  await sleep(120);
+  await screenshot("team-interpretation-375x812.png");
+  await cdp.send("Emulation.setDeviceMetricsOverride", {
+    width: 1366,
+    height: 768,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+
+  const downloadsBeforeTeam = new Set(readdirSync(downloadDir));
+  await evaluate("document.getElementById('team-download-json').click(); document.getElementById('team-download-png').click()");
+  let teamDownloads = [];
+  for (let attempt = 0; attempt < 80; attempt += 1) {
+    teamDownloads = readdirSync(downloadDir).filter((name) => !downloadsBeforeTeam.has(name));
+    if (teamDownloads.some((name) => name.endsWith(".json")) && teamDownloads.some((name) => name.endsWith(".png"))) break;
+    await sleep(100);
+  }
+  const teamJsonName = teamDownloads.find((name) => name.endsWith(".json"));
+  const teamPngName = teamDownloads.find((name) => name.endsWith(".png"));
+  assert.ok(teamJsonName && teamPngName, `团队角色导出缺失：${teamDownloads.join(",")}`);
+  const teamJson = JSON.parse(readFileSync(join(downloadDir, teamJsonName), "utf8"));
+  assert.equal(teamJson.type, "team-role");
+  assert.equal(teamJson.matrix.length, 8);
+  assert.ok(teamJson.matrix.every((row) => row.byQuestion.length === 7));
+
+  await reload();
+  await waitUntil("!document.getElementById('view-team-results').hidden && document.querySelectorAll('#team-matrix tbody tr').length === 8");
+  await clickSelectorByMouse("[data-type-switch=\"profile\"]");
+  await waitUntil("!document.getElementById('view-intro').hidden");
+  assert.equal(await evaluate("location.hash"), "#profile/intro");
+  await clickSelectorByMouse("#primary-action");
+  await waitUntil("!document.getElementById('view-assessment').hidden");
+  await clickOptionByMouse(4);
+  await waitUntil("document.getElementById('question-position').textContent === '第 2 / 30 题'", 3000);
+  assert.equal(await evaluate("localStorage.getItem('team-role-lab:v3:team-role')"), teamStorageCompleted);
+  await clickSelectorByMouse("[data-type-switch=\"team-role\"]");
+  await waitUntil("!document.getElementById('view-team-results').hidden && document.querySelectorAll('#team-matrix tbody tr').length === 8");
+  await evaluate("history.back()");
+  await waitUntil("!document.getElementById('view-assessment').hidden && location.hash === '#profile/assessment'");
+  await evaluate("history.forward()");
+  await waitUntil("!document.getElementById('view-team-results').hidden && location.hash === '#team-role/results'");
+  assert.equal(await evaluate("localStorage.getItem('team-role-lab:v3:team-role')"), teamStorageCompleted);
+
   const externalRequests = requests.filter((url) => {
     if (url.startsWith("data:") || url.startsWith("blob:")) return false;
     try {
@@ -1686,6 +1976,8 @@ try {
       "retake/clear cancellation preserves data; confirmed clear removes only app keys",
       "corrupt v2 and legacy v1 localStorage fall back safely without migration",
       "375×812 mobile: no horizontal overflow, natural vertical scroll, ≥44px controls, auto-advance and reduced-motion delay",
+      "team-role: explicit switch, strict per-question sum=10 rejection, focus relocation, isolated draft/result restore, history routing and typed JSON/PNG",
+      "team-role: 1366×768 and 1280×720 assessment one-screen fit, 375×812 no horizontal overflow, slider focus ring and matrix/interpretation visual evidence",
       "zero external network requests and zero runtime/log errors",
     ],
   };

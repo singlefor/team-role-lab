@@ -17,6 +17,8 @@ import {
   resultFileStem,
   triggerDownload,
 } from "./export.js";
+import { buildHash, parseHash } from "./types.js";
+import { createTeamRoleController } from "./team-role-app.js";
 
 const byId = (id) => document.getElementById(id);
 const dom = {
@@ -24,10 +26,16 @@ const dom = {
     intro: byId("view-intro"),
     assessment: byId("view-assessment"),
     results: byId("view-results"),
+    "team-intro": byId("view-team-intro"),
+    "team-assessment": byId("view-team-assessment"),
+    "team-results": byId("view-team-results"),
   },
   introTitle: byId("intro-title"),
   assessmentTitle: byId("assessment-title"),
   resultsTitle: byId("results-title"),
+  teamIntroTitle: byId("team-intro-title"),
+  teamResultsTitle: byId("team-results-title"),
+  typeButtons: [...document.querySelectorAll("[data-type-switch]")],
   storageAlert: byId("storage-alert"),
   storageAlertText: byId("storage-alert-text"),
   storageAlertClose: byId("storage-alert-close"),
@@ -90,6 +98,8 @@ let currentView = "intro";
 let latestResult = null;
 let pendingAdvanceTimer = null;
 let pendingAdvanceToken = 0;
+let activeType = "profile";
+let teamController = null;
 
 if (draft?.status === "complete" && !validateAnswers(draft.answers).valid) {
   draft = null;
@@ -226,37 +236,69 @@ function renderIntroState() {
 }
 
 function showView(view, options = {}) {
+  return navigateTo("profile", view, options);
+}
+
+function updateTypeSwitcher() {
+  for (const button of dom.typeButtons) {
+    const selected = button.dataset.typeSwitch === activeType;
+    button.setAttribute("aria-pressed", String(selected));
+    button.classList.toggle("is-active", selected);
+  }
+}
+
+function navigateTo(type, view, options = {}) {
   const { historyMode = "push", focus = true } = options;
   cancelPendingAdvance();
+  activeType = type === "team-role" ? "team-role" : "profile";
   let targetView = view;
-  if (targetView === "assessment" && !draft) targetView = "intro";
-  if (targetView === "results" && !isResultReady()) targetView = "intro";
-  if (!Object.hasOwn(dom.views, targetView)) targetView = "intro";
+  if (!["intro", "assessment", "results"].includes(targetView)) targetView = "intro";
+  if (activeType === "profile") {
+    if (targetView === "assessment" && !draft) targetView = "intro";
+    if (targetView === "results" && !isResultReady()) targetView = "intro";
+  } else {
+    if (targetView === "assessment" && !teamController?.hasDraft()) targetView = "intro";
+    if (targetView === "results" && !teamController?.hasResult()) targetView = "intro";
+  }
+  const domViewKey = activeType === "profile" ? targetView : `team-${targetView}`;
+  const targetElement = dom.views[domViewKey] ?? dom.views.intro;
 
   currentView = targetView;
   for (const [name, element] of Object.entries(dom.views)) {
-    element.hidden = name !== targetView;
+    element.hidden = name !== domViewKey;
   }
   document.body.dataset.view = targetView;
+  document.body.dataset.type = activeType;
+  updateTypeSwitcher();
 
-  if (targetView === "intro") renderIntroState();
-  if (targetView === "assessment") renderQuestion({ focus: false });
-  if (targetView === "results") renderResults();
+  if (activeType === "profile") {
+    if (targetView === "intro") renderIntroState();
+    if (targetView === "assessment") renderQuestion({ focus: false });
+    if (targetView === "results") renderResults();
+  } else {
+    teamController?.render(targetView, false);
+  }
 
-  const hash = `#${targetView}`;
+  const hash = buildHash(activeType, targetView);
   if (historyMode === "push" && window.location.hash !== hash) {
-    window.history.pushState({ view: targetView }, "", hash);
+    window.history.pushState({ type: activeType, view: targetView }, "", hash);
   } else if (historyMode === "replace") {
-    window.history.replaceState({ view: targetView }, "", hash);
+    window.history.replaceState({ type: activeType, view: targetView }, "", hash);
   }
 
   if (focus) {
     window.requestAnimationFrame(() => {
-      const target = targetView === "intro"
-        ? dom.introTitle
-        : targetView === "assessment"
-          ? dom.questionLegend
-          : dom.resultsTitle;
+      const target = activeType === "team-role"
+        ? targetView === "intro"
+          ? dom.teamIntroTitle
+          : targetView === "assessment"
+            ? byId("team-question-legend")
+            : dom.teamResultsTitle
+        : targetView === "intro"
+          ? dom.introTitle
+          : targetView === "assessment"
+            ? dom.questionLegend
+            : dom.resultsTitle;
       target?.focus({ preventScroll: true });
       window.scrollTo({
         top: 0,
@@ -264,6 +306,7 @@ function showView(view, options = {}) {
       });
     });
   }
+  return targetElement;
 }
 
 function persistDraft() {
@@ -711,7 +754,7 @@ function handleDownloadJson() {
   const blob = new Blob([`${JSON.stringify(payload, null, 2)}\n`], {
     type: "application/json;charset=utf-8",
   });
-  triggerDownload(blob, `${resultFileStem(now)}.json`);
+  triggerDownload(blob, `${resultFileStem(now, "profile")}.json`);
   dom.resultActionStatus.textContent = "JSON 已在本机生成并开始下载。";
   announce("JSON 已开始下载。");
 }
@@ -725,7 +768,7 @@ async function handleDownloadPng() {
   try {
     const canvas = renderResultCardCanvas(result, draft, now);
     const blob = await canvasToPngBlob(canvas);
-    triggerDownload(blob, `${resultFileStem(now)}.png`);
+    triggerDownload(blob, `${resultFileStem(now, "profile")}.png`);
     dom.resultActionStatus.textContent = "PNG 结果卡片已在本机生成并开始下载。";
     announce("PNG 结果卡片已开始下载。");
   } catch (error) {
@@ -754,7 +797,7 @@ function handleRetake() {
 }
 
 function handleClearData() {
-  const yes = window.confirm("确定清空本地保存的答案和结果吗？此操作无法撤销。");
+  const yes = window.confirm("确定只清空五维协作画像的数据吗？团队角色记录不会受影响。");
   if (!yes) return;
   const result = clearAssessment(storage);
   draft = null;
@@ -815,35 +858,79 @@ function bindEvents() {
   dom.retakeAssessment.addEventListener("click", handleRetake);
   dom.clearFromResults.addEventListener("click", handleClearData);
 
+  for (const button of dom.typeButtons) {
+    button.addEventListener("click", () => switchType(button.dataset.typeSwitch));
+  }
+
   dom.storageAlertClose.addEventListener("click", hideAlert);
   window.addEventListener("popstate", () => routeFromLocation({ historyMode: "none", focus: true }));
 }
 
+function profileEntryView() {
+  if (isResultReady()) return "results";
+  if (draft) return "assessment";
+  return "intro";
+}
+
+function switchType(type) {
+  if (type !== "profile" && type !== "team-role") return;
+  if (type === activeType) return;
+  const view = type === "profile"
+    ? profileEntryView()
+    : teamController.resolveEntryView();
+  navigateTo(type, view, { historyMode: "push", focus: true });
+  announce(`已切换到${type === "profile" ? "五维协作画像" : "团队角色"}，本题型原有记录均已保留。`);
+}
+
+function onSwitchToProfile(mode) {
+  const status = profileEntryView();
+  if (mode === "navigate") switchType("profile");
+  return status;
+}
+
 function routeFromLocation(options = {}) {
   const { historyMode = "none", focus = true } = options;
-  const requested = window.location.hash.replace(/^#/, "") || "intro";
-  if (requested === "privacy") {
-    showView("intro", { historyMode: "replace", focus: false });
+  const route = parseHash(window.location.hash);
+  if (route.anchor === "privacy") {
+    navigateTo("profile", "intro", { historyMode: "replace", focus: false });
     scrollToPrivacy();
     return;
   }
-  if (requested === "results" && isResultReady()) {
-    showView("results", { historyMode, focus });
-    return;
+  let view = route.view;
+  if (route.type === "profile") {
+    if (view === "results" && !isResultReady()) view = "intro";
+    if (view === "assessment" && !draft) view = "intro";
+  } else {
+    if (view === "results" && !teamController.hasResult()) view = "intro";
+    if (view === "assessment" && !teamController.hasDraft()) view = "intro";
   }
-  if (requested === "assessment" && draft) {
-    showView("assessment", { historyMode, focus });
-    return;
-  }
-  const useHistory = historyMode === "none" ? "replace" : historyMode;
-  showView("intro", { historyMode: useHistory, focus });
+  const changed = view !== route.view || !window.location.hash;
+  const useHistory = historyMode === "none"
+    ? "none"
+    : changed
+      ? "replace"
+      : historyMode;
+  navigateTo(route.type, view, { historyMode: useHistory, focus });
 }
 
 function initialize() {
   renderDimensions();
+  teamController = createTeamRoleController({
+    storage,
+    navigate: (type, view, options) => navigateTo(type, view, options),
+    announce,
+    showAlert,
+    hideAlert,
+    prefersReducedMotion,
+    formatDateTime,
+    formatClock,
+    onSwitchToProfile,
+  });
   bindEvents();
   if (storageIssue) {
     showAlert(ISSUE_COPY[storageIssue] ?? ISSUE_COPY["invalid-data"], "warning");
+  } else if (teamController.issue()) {
+    showAlert("团队角色本地数据无法读取，已安全回退；五维协作画像数据不受影响。", "warning");
   }
   routeFromLocation({ historyMode: "replace", focus: false });
 }

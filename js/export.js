@@ -1,5 +1,6 @@
 // 本地结果导出：只构造内存数据与 Canvas 图像，不发起任何网络请求。
 import { DIMENSIONS, ITEMS, LIKERT_LABELS } from "./dimensions.js";
+import { TEAM_ROLE_DISCLAIMER, TEAM_ROLE_QUESTIONS, TEAM_ROLES } from "./team-role.js";
 
 export const DISCLAIMER = "受大五人格维度研究启发，非官方测评，未经本土心理测量学验证，仅供自我反思与协作对话，不用于招聘、绩效或人事决策。";
 export const SCORE_NOTE = "分数仅反映本次自评的相对倾向，不是能力高低或人格定论。";
@@ -17,13 +18,14 @@ function pad(value) {
   return String(value).padStart(2, "0");
 }
 
-export function resultFileStem(now = new Date()) {
-  return `team-role-lab-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
+export function resultFileStem(now = new Date(), type = "profile") {
+  return `team-role-lab-${type}-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
 }
 
 export function buildExportPayload(result, draft, now = new Date()) {
   return {
     schema: "team-role-lab-result/v2",
+    type: "profile",
     app: {
       name: "团队角色实验室 Team Role Lab",
       version: "2.0.0",
@@ -50,6 +52,45 @@ export function buildExportPayload(result, draft, now = new Date()) {
       name: entry.name,
       focus: entry.focus,
       score: entry.score,
+    })),
+  };
+}
+
+export function buildTeamRoleExportPayload(result, draft, now = new Date()) {
+  return {
+    schema: "team-role-lab-result/team-role-v1",
+    type: "team-role",
+    app: {
+      name: "团队角色实验室 Team Role Lab",
+      version: "3.0.0",
+      url: APP_URL,
+    },
+    generatedAt: now.toISOString(),
+    startedAt: draft.startedAt,
+    completedAt: draft.completedAt,
+    method: {
+      model: "非官方团队角色反思测评",
+      itemCount: TEAM_ROLE_QUESTIONS.length,
+      roleCount: TEAM_ROLES.length,
+      pointsPerQuestion: 10,
+      scoring: "每题 8 个角色分配 0–10 整数分，总和必须为 10；按角色累计 7 题总分",
+      ordering: "总分降序，同分按固定角色顺序",
+      disclaimer: TEAM_ROLE_DISCLAIMER,
+    },
+    questionIds: result.questionIds,
+    answers: Object.fromEntries(result.questionIds.map((questionId) => [
+      questionId,
+      Object.fromEntries(TEAM_ROLES.map((role) => [
+        role.id,
+        draft.answers[questionId][role.id],
+      ])),
+    ])),
+    matrix: result.matrix.map((row, index) => ({
+      rank: index + 1,
+      code: row.code,
+      name: row.name,
+      total: row.total,
+      byQuestion: [...row.byQuestion],
     })),
   };
 }
@@ -273,6 +314,106 @@ export function renderResultCardCanvas(result, draft, now = new Date()) {
   context.font = '500 17px "PingFang SC", "Microsoft YaHei", sans-serif';
   context.textAlign = "left";
   context.fillText("仅作自我反思与协作对话，不用于招聘、绩效或人事决策。", 60, 1452);
+  return canvas;
+}
+
+export function renderTeamRoleResultCardCanvas(result, draft, now = new Date()) {
+  if (typeof document === "undefined") {
+    throw new Error("Canvas 导出只能在浏览器中运行");
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = 1200;
+  canvas.height = 1700;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("当前浏览器不支持 Canvas");
+  context.fillStyle = "#f4f0e7";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.fillStyle = "#d94e32";
+  context.beginPath();
+  context.arc(1110, 54, 210, 0, Math.PI * 2);
+  context.fill();
+
+  context.textAlign = "left";
+  context.fillStyle = "#ffffff";
+  context.font = '800 24px "PingFang SC", "Microsoft YaHei", sans-serif';
+  context.fillText("团队角色实验室  TEAM ROLE LAB", 60, 68);
+  context.fillStyle = "#181c20";
+  context.font = '800 62px "Songti SC", "STSong", Georgia, serif';
+  context.fillText("你的团队角色分数矩阵", 60, 148);
+  context.fillStyle = "#5d646b";
+  context.font = '400 23px "PingFang SC", "Microsoft YaHei", sans-serif';
+  context.fillText(
+    `类型：team-role · 7 道情境题 · 每题分配 10 分 · 生成于 ${now.toISOString().slice(0, 10)}`,
+    62,
+    192,
+  );
+
+  roundedRect(context, 60, 238, 1080, 780, 28);
+  context.fillStyle = "#fffdf8";
+  context.fill();
+  context.strokeStyle = "rgba(24,28,32,.12)";
+  context.lineWidth = 2;
+  context.stroke();
+  context.fillStyle = "#626970";
+  context.font = '700 19px "PingFang SC", "Microsoft YaHei", sans-serif';
+  context.fillText("总分降序 · Q1–Q7 为各题分数", 92, 286);
+  context.textAlign = "right";
+  context.fillText("总分", 880, 286);
+  for (let index = 0; index < 7; index += 1) {
+    context.fillText(`Q${index + 1}`, 950 + index * 62, 286);
+  }
+  context.textAlign = "left";
+  result.matrix.forEach((row, index) => {
+    const y = 372 + index * 78;
+    if (index > 0) {
+      context.strokeStyle = "rgba(24,28,32,.1)";
+      context.beginPath();
+      context.moveTo(92, y - 46);
+      context.lineTo(1108, y - 46);
+      context.stroke();
+    }
+    context.fillStyle = "#181c20";
+    context.font = '800 25px "PingFang SC", "Microsoft YaHei", sans-serif';
+    context.fillText(`${index + 1}. ${row.code} ${row.name}`, 92, y);
+    context.fillStyle = "#d94e32";
+    context.font = '800 31px "Songti SC", "STSong", Georgia, serif';
+    context.textAlign = "right";
+    context.fillText(String(row.total), 880, y);
+    context.fillStyle = "#181c20";
+    context.font = '700 25px "PingFang SC", "Microsoft YaHei", sans-serif';
+    row.byQuestion.forEach((score, scoreIndex) => {
+      context.fillText(String(score), 950 + scoreIndex * 62, y);
+    });
+    context.textAlign = "left";
+  });
+
+  roundedRect(context, 60, 1058, 1080, 470, 28);
+  context.fillStyle = "#181c20";
+  context.fill();
+  context.fillStyle = "rgba(255,255,255,.62)";
+  context.font = '700 17px "PingFang SC", "Microsoft YaHei", sans-serif';
+  context.fillText("如何读这份结果", 92, 1106);
+  context.fillStyle = "#ffffff";
+  context.font = '700 25px "PingFang SC", "Microsoft YaHei", sans-serif';
+  context.fillText("角色分数是本次相对投入，不是能力、身份或诊断结论。", 92, 1158);
+  context.fillStyle = "rgba(255,255,255,.78)";
+  context.font = '400 20px "PingFang SC", "Microsoft YaHei", sans-serif';
+  let y = 1210;
+  result.matrix.slice(0, 3).forEach((row) => {
+    context.fillStyle = "#ffffff";
+    context.font = '700 21px "PingFang SC", "Microsoft YaHei", sans-serif';
+    context.fillText(`${row.code} ${row.name} · ${row.total} 分`, 92, y);
+    context.fillStyle = "rgba(255,255,255,.76)";
+    context.font = '400 18px "PingFang SC", "Microsoft YaHei", sans-serif';
+    y = drawWrappedText(context, row.contribution, 92, y + 28, 1000, 26, 2) + 14;
+  });
+  context.fillStyle = "rgba(255,255,255,.68)";
+  context.font = '400 18px "PingFang SC", "Microsoft YaHei", sans-serif';
+  drawWrappedText(context, TEAM_ROLE_DISCLAIMER, 92, 1450, 1000, 29, 2);
+
+  context.fillStyle = "#626970";
+  context.font = '500 17px "PingFang SC", "Microsoft YaHei", sans-serif';
+  context.fillText("本卡片由浏览器本地生成 · 不上传 · 仅作自我反思与协作对话", 60, 1625);
   return canvas;
 }
 

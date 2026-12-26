@@ -2523,3 +2523,577 @@ meter::-moz-meter-bar {
     border-color: #ccc;
   }
 }
+
+/* 多类型测评：共享外壳中的显式类型切换，不影响默认五维页面的主流程。 */
+.type-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255, 253, 248, 0.86);
+}
+
+.type-switcher button {
+  min-height: 44px;
+  padding: 7px 13px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.type-switcher button.is-active {
+  background: var(--ink);
+  color: #fff;
+  box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--ink);
+}
+
+.type-switcher .type-short {
+  display: none;
+}
+
+.site-nav {
+  margin-left: 8px;
+}
+
+.team-intro-view {
+  padding-bottom: 72px;
+}
+
+.team-intro-hero {
+  width: min(1180px, calc(100% - 48px));
+  margin: 0 auto;
+  padding: clamp(54px, 8vh, 92px) 0 42px;
+}
+
+.team-intro-hero h1 {
+  max-width: 940px;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(48px, 7vw, 88px);
+  letter-spacing: -0.055em;
+  line-height: 1.02;
+}
+
+.team-intro-hero h1 span {
+  color: var(--teal);
+}
+
+.team-intro-hero .hero-lead {
+  max-width: 820px;
+  margin-top: 24px;
+  font-size: clamp(17px, 1.7vw, 20px);
+}
+
+.team-role-boundary {
+  border-left-color: var(--teal);
+}
+
+.team-role-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.team-role-card {
+  min-width: 0;
+  padding: 23px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: var(--shadow-small);
+}
+
+.team-role-card h3 {
+  margin: 12px 0 8px;
+  font-family: var(--font-display);
+  font-size: 27px;
+}
+
+.team-role-card p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.team-role-code {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--teal);
+  font-size: 13px;
+  font-weight: 850;
+  letter-spacing: 0.12em;
+}
+
+.team-role-code span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.team-assessment-view {
+  max-width: 1320px;
+}
+
+.team-question-panel {
+  padding: 26px clamp(20px, 2.5vw, 34px);
+}
+
+#team-answer-fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+#team-question-legend {
+  padding: 0;
+  font-family: var(--font-display);
+  font-size: clamp(25px, 2.6vw, 34px);
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+#team-question-legend:focus {
+  outline: none;
+}
+
+.team-allocation {
+  float: right;
+  margin: 0 0 8px 14px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: var(--orange-soft);
+  color: var(--orange-dark);
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.team-allocation.is-valid {
+  background: var(--teal-soft);
+  color: var(--teal);
+}
+
+.team-allocation.is-invalid {
+  background: var(--orange-soft);
+  color: var(--orange-dark);
+}
+
+.team-statement-grid {
+  clear: both;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px 12px;
+}
+
+.team-statement {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  min-height: 68px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: var(--paper);
+}
+
+.team-statement:focus-within {
+  border-color: var(--teal);
+  box-shadow: 0 0 0 2px rgba(23, 111, 103, 0.14);
+}
+
+.team-statement-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.team-letter {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 850;
+}
+
+.team-stepper {
+  display: grid;
+  grid-template-columns: 28px 78px 24px 28px;
+  align-items: center;
+  gap: 3px;
+}
+
+.team-stepper button {
+  width: 28px;
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 18px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.team-stepper button:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.team-stepper input[type="range"] {
+  width: 78px;
+  min-height: 44px;
+  accent-color: var(--teal);
+  cursor: pointer;
+}
+
+.team-stepper output {
+  min-width: 24px;
+  color: var(--teal);
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 850;
+  text-align: center;
+}
+
+.team-matrix-wrap {
+  width: 100%;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: var(--surface);
+  box-shadow: var(--shadow-small);
+}
+
+.team-matrix {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0 7px;
+  font-size: 14px;
+}
+
+.team-matrix th,
+.team-matrix td {
+  padding: 12px 9px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.team-matrix thead th {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.team-matrix tbody tr {
+  background: var(--paper);
+}
+
+.team-matrix tbody td,
+.team-matrix tbody th {
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.team-matrix tbody td:first-child {
+  border-left: 1px solid var(--line);
+  border-radius: 13px 0 0 13px;
+}
+
+.team-matrix tbody td:last-child {
+  border-right: 1px solid var(--line);
+  border-radius: 0 13px 13px 0;
+}
+
+.team-matrix tbody th {
+  text-align: left;
+}
+
+.team-matrix tbody th strong {
+  margin-right: 5px;
+  color: var(--teal);
+}
+
+.team-matrix-total {
+  color: var(--orange-dark);
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-weight: 850;
+}
+
+.team-interpretation-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.team-interpretation-card {
+  min-width: 0;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: var(--shadow-small);
+}
+
+.team-interpretation-top {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.team-interpretation-top span {
+  color: var(--orange-dark);
+  font-size: 12px;
+  font-weight: 850;
+}
+
+.team-interpretation-top strong {
+  font-family: var(--font-display);
+  font-size: 22px;
+}
+
+.team-interpretation-card dl,
+.team-interpretation-card dd {
+  margin: 0;
+}
+
+.team-interpretation-card dl > div + div {
+  margin-top: 12px;
+}
+
+.team-interpretation-card dt {
+  color: var(--teal);
+  font-size: 11px;
+  font-weight: 850;
+  letter-spacing: 0.08em;
+}
+
+.team-interpretation-card dd {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+@media (max-width: 1100px) {
+  .team-role-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .team-interpretation-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 980px) {
+  .team-statement-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 680px) {
+  .site-header {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .site-nav {
+    margin-left: auto;
+  }
+
+  .type-switcher {
+    order: 3;
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .type-switcher button {
+    flex: 1 1 50%;
+  }
+
+  .type-full {
+    display: none;
+  }
+
+  .type-switcher .type-short {
+    display: inline;
+  }
+
+  .team-intro-hero {
+    width: min(100% - 32px, 1180px);
+    padding-top: 38px;
+  }
+
+  .team-intro-hero h1 {
+    font-size: clamp(42px, 12.5vw, 60px);
+  }
+
+  .team-role-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .team-question-panel {
+    padding: 18px 12px;
+  }
+
+  .team-allocation {
+    float: none;
+    display: inline-block;
+    margin: 8px 0;
+  }
+
+  .team-statement {
+    grid-template-columns: 1fr;
+  }
+
+  .team-stepper {
+    grid-template-columns: 44px minmax(80px, 1fr) 32px 44px;
+  }
+
+  .team-stepper button {
+    width: 44px;
+  }
+
+  .team-stepper input[type="range"] {
+    width: 100%;
+  }
+
+  .team-matrix-wrap {
+    padding: 8px 4px;
+    border-radius: 16px;
+  }
+
+  .team-matrix {
+    table-layout: fixed;
+    border-spacing: 0 5px;
+    font-size: 10px;
+  }
+
+  .team-matrix th,
+  .team-matrix td {
+    padding: 9px 2px;
+  }
+
+  .team-matrix thead th:first-child,
+  .team-matrix tbody td:first-child {
+    display: none;
+  }
+
+  .team-matrix thead th:nth-child(2),
+  .team-matrix tbody th {
+    width: 31%;
+    white-space: normal;
+  }
+
+  .team-matrix thead th:nth-child(3),
+  .team-matrix .team-matrix-total {
+    width: 11%;
+  }
+
+  .team-matrix-total {
+    font-size: 15px;
+  }
+}
+
+@media (min-width: 960px) and (min-height: 600px) {
+  body[data-type="team-role"][data-view="assessment"] .team-assessment-view {
+    padding-block: 9px;
+  }
+
+  body[data-type="team-role"][data-view="assessment"] .team-question-panel {
+    padding: 12px 20px;
+  }
+
+  body[data-type="team-role"][data-view="assessment"] #team-question-legend {
+    font-size: clamp(21px, 2vw, 29px);
+  }
+
+  body[data-type="team-role"][data-view="assessment"] .scale-hint {
+    margin: 3px 0 5px;
+    font-size: 11px;
+  }
+
+  body[data-type="team-role"][data-view="assessment"] .team-allocation {
+    margin: 0 0 4px 10px;
+    padding: 4px 9px;
+    font-size: 11px;
+  }
+
+  body[data-type="team-role"][data-view="assessment"] .team-statement-grid {
+    gap: 5px 8px;
+  }
+
+  body[data-type="team-role"][data-view="assessment"] .team-statement {
+    min-height: 55px;
+    padding: 4px 7px;
+    gap: 5px;
+  }
+
+  body[data-type="team-role"][data-view="assessment"] .team-statement-label {
+    font-size: 10.5px;
+    line-height: 1.28;
+  }
+
+  body[data-type="team-role"][data-view="assessment"] .team-letter {
+    width: 23px;
+    height: 23px;
+  }
+
+  body[data-type="team-role"][data-view="assessment"] .team-stepper {
+    grid-template-columns: 24px 60px 18px 24px;
+  }
+
+  body[data-type="team-role"][data-view="assessment"] .team-stepper button {
+    width: 24px;
+    min-height: 44px;
+  }
+
+  body[data-type="team-role"][data-view="assessment"] .team-stepper input[type="range"] {
+    width: 60px;
+  }
+
+  body[data-type="team-role"][data-view="assessment"] .team-stepper output {
+    min-width: 18px;
+    font-size: 17px;
+  }
+
+  body[data-type="team-role"][data-view="assessment"] .question-actions {
+    margin-top: 5px;
+    padding-top: 5px;
+  }
+
+  body[data-type="team-role"][data-view="assessment"] .autosave-status {
+    margin-top: 2px;
+  }
+}
+
+@media print {
+  .type-switcher {
+    display: none !important;
+  }
+
+  .team-matrix-wrap {
+    box-shadow: none;
+  }
+}
