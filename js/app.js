@@ -929,6 +929,11 @@ function initialize() {
   bindEvents();
   if (storageIssue) {
     showAlert(ISSUE_COPY[storageIssue] ?? ISSUE_COPY["invalid-data"], "warning");
+  } else if (teamController.issue() === "legacy-questionnaire") {
+    showAlert(
+      "检测到旧版 7 题团队角色记录；新题库为 14 题，请重新测评，旧答案不会混入，五维协作画像数据不受影响。",
+      "warning",
+    );
   } else if (teamController.issue()) {
     showAlert("团队角色本地数据无法读取，已安全回退；五维协作画像数据不受影响。", "warning");
   }

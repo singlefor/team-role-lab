@@ -10,7 +10,7 @@ export const ASSESSMENT_TYPES = [
     id: "team-role",
     name: "团队角色",
     shortName: "团队角色",
-    description: "7 道情境题、每题分配 10 分，返回 8 个角色的逐题分数矩阵；属于非官方的团队角色反思工具。",
+    description: "14 道短情境题，每题点选 0–10 分分配 10 分，返回 8 个角色的逐题分数矩阵；属于非官方的团队角色反思工具。",
   },
 ];
 

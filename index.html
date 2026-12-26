@@ -7,14 +7,14 @@
   <meta name="color-scheme" content="light">
   <meta name="theme-color" content="#f4f0e7">
   <title>团队角色实验室｜五维协作画像与团队角色自评</title>
-  <meta name="description" content="支持五维协作画像与团队角色两套原创测评。默认使用中性五维画像，也可切换到 7 题团队角色矩阵；全程本地计算、零追踪、零网络请求。">
+  <meta name="description" content="支持五维协作画像与团队角色两套原创测评。默认使用中性五维画像，也可切换到 14 题团队角色矩阵；全程本地计算、零追踪、零网络请求。">
   <meta name="robots" content="index,follow">
   <link rel="canonical" href="https://singlefor.github.io/team-role-lab/">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="zh_CN">
   <meta property="og:site_name" content="团队角色实验室">
   <meta property="og:title" content="团队角色实验室｜五维协作画像与团队角色自评">
-  <meta property="og:description" content="五维协作画像是默认入口；也可显式切换团队角色，用 7 道原创情境题查看 8×7 分数矩阵。">
+  <meta property="og:description" content="五维协作画像是默认入口；也可显式切换团队角色，用 14 道短情境题查看 8×14 分数矩阵。">
   <meta property="og:url" content="https://singlefor.github.io/team-role-lab/">
   <meta property="og:image" content="https://singlefor.github.io/team-role-lab/assets/og-card.svg">
   <meta property="og:image:alt" content="团队角色实验室：五维连续协作风格自评">
@@ -325,14 +325,14 @@
       <div class="team-intro-hero">
         <p class="eyebrow">TYPE · TEAM-ROLE · 非官方团队角色反思</p>
         <h1 id="team-intro-title" tabindex="-1">换一种方式，<br><span>看见协作中的你。</span></h1>
-        <p class="hero-lead">7 道原创情境题，每题把 10 分分给 8 种团队角色。完成后会得到 8×7 的分数矩阵，以及总分靠前角色的贡献、盲点与协作建议。它不会替代默认的五维协作画像。</p>
+        <p class="hero-lead">14 道短情境题，7 个主题各两轮。每题把 10 分点给 8 种团队角色，完成后查看 8×14 分数矩阵与总分解读；五维画像仍是默认入口。</p>
         <div class="hero-actions">
           <button class="button button-primary" id="team-primary-action" type="button">开始团队角色测评</button>
           <button class="button button-secondary" id="team-secondary-action" type="button" hidden>重新测试</button>
         </div>
         <ul class="trust-list" aria-label="团队角色作答规则">
-          <li>7 题，每题恰分 10 分</li>
-          <li>每题字母与角色的对应顺序不同</li>
+          <li>14 题，每题 10 分</li>
+          <li>直接点选 0–10 分</li>
           <li>结果仅存本机</li>
         </ul>
       </div>
@@ -359,7 +359,7 @@
       <section class="intro-section" aria-labelledby="team-roles-title">
         <div class="section-heading with-note">
           <div>
-            <p class="eyebrow">EIGHT ROLES · SEVEN QUESTIONS</p>
+            <p class="eyebrow">EIGHT ROLES · FOURTEEN QUESTIONS</p>
             <h2 id="team-roles-title">这次会出现的 8 个团队角色</h2>
           </div>
           <p>每个角色都可能在不同情境里被用到。这里的名称按经典 8 角色结构展示，不代表官方认证或固定人格。</p>
@@ -370,12 +370,12 @@
       <section class="intro-section method-section" aria-labelledby="team-method-title">
         <div class="section-heading">
           <p class="eyebrow">ALLOCATE EXACTLY TEN</p>
-          <h2 id="team-method-title">又是选择题，但需要你分配 10 分</h2>
+          <h2 id="team-method-title">点选数字，给 8 条陈述分配 10 分</h2>
         </div>
         <ol class="method-steps">
-          <li><span class="step-number">01</span><div><h3>每题先看共同情境</h3><p>8 条原创陈述对应 8 个角色，显示为 A–H；每个角色的字母位置会随题目变化。</p></div></li>
-          <li><span class="step-number">02</span><div><h3>在 8 条陈述间分配 10 分</h3><p>每条为 0–10 的整数，界面实时显示已分配分数。请按实际倾向分配，不需要平均铺满。</p></div></li>
-          <li><span class="step-number">03</span><div><h3>按角色累加，返回完整矩阵</h3><p>每题必须恰好 10 分。7 题完成后，8 个角色按总分降序，并保留 Q1 到 Q7 的逐题得分。</p></div></li>
+          <li><span class="step-number">01</span><div><h3>读共同情境</h3><p>8 条短陈述对应 8 个角色，字母位置逐题变化。</p></div></li>
+          <li><span class="step-number">02</span><div><h3>点数字直接选分</h3><p>每条点选 0–10 的整数，不需要拖动；每题合计须为 10。</p></div></li>
+          <li><span class="step-number">03</span><div><h3>看完整逐题矩阵</h3><p>14 题完成后按角色总分降序，保留 Q1 到 Q14。</p></div></li>
         </ol>
       </section>
 
@@ -390,10 +390,10 @@
         <aside class="assessment-aside">
           <p class="eyebrow">TYPE · TEAM-ROLE</p>
           <h1 id="team-assessment-title">把 10 分分给最接近的陈述</h1>
-          <p class="aside-lead">每题 8 条陈述共分 10 分。可以都给一条，也可以分给多条；请按你较自然的反应作答。</p>
+          <p class="aside-lead">每题 8 条陈述，点数字直接给分，合计 10 分。</p>
           <div class="progress-block">
-            <div class="progress-copy"><span id="team-answered-count">0 / 7 题已分配合格</span><span id="team-progress-percent">0%</span></div>
-            <progress id="team-assessment-progress" value="0" max="7" aria-label="团队角色答题进度">0 / 7</progress>
+            <div class="progress-copy"><span id="team-answered-count">0 / 14 题已分配合格</span><span id="team-progress-percent">0%</span></div>
+            <progress id="team-assessment-progress" value="0" max="14" aria-label="团队角色答题进度">0 / 14</progress>
           </div>
           <div class="question-nav-wrap">
             <h2>题号导航</h2>
@@ -408,15 +408,15 @@
 
         <section class="question-panel team-question-panel" aria-label="团队角色当前题目">
           <div class="question-topline">
-            <span class="context-chip">team-role · 每题分配 10 分</span>
-            <span class="question-position" id="team-question-position">第 1 / 7 题</span>
+            <span class="context-chip">team-role · 每题 10 分</span>
+            <p class="team-allocation" id="team-allocation" role="status" aria-live="polite" aria-atomic="true">已分配 <strong>0</strong> / 10</p>
+            <span class="question-position" id="team-question-position">第 1 / 14 题</span>
           </div>
           <form id="team-question-form" novalidate>
             <div class="form-error" id="team-form-error" role="alert" hidden></div>
             <fieldset id="team-answer-fieldset">
               <legend id="team-question-legend" tabindex="-1"></legend>
               <p class="scale-hint" id="team-question-prompt"></p>
-              <p class="team-allocation" id="team-allocation" role="status" aria-live="polite">已分配 <strong>0</strong> / 10</p>
               <div class="team-statement-grid" id="team-statement-grid"></div>
             </fieldset>
             <div class="question-actions">
@@ -425,7 +425,7 @@
             </div>
           </form>
           <p class="autosave-status" id="team-autosave-status" aria-live="polite"></p>
-          <p class="keyboard-tip">每条陈述可用滑块或加减按钮调整。提交时逐题检查：不足 10 分、超出 10 分、非整数或缺失都会被拒绝，并定位到第一道不合格的题。</p>
+          <p class="keyboard-tip">点选 0–10 分，合计须为 10 分。方向键切换选项，空格选择。</p>
         </section>
       </div>
     </section>
@@ -449,9 +449,9 @@
 
       <section class="results-section" aria-labelledby="team-matrix-title">
         <div class="section-heading compact">
-          <p class="eyebrow">8 ROLES × 7 QUESTIONS</p>
-          <h2 id="team-matrix-title">总分降序 · 每行保留 Q1 到 Q7</h2>
-          <p class="section-note">同分时按固定角色顺序稳定排列。每个格子的数字就是该角色在对应题中获得的分数；7 格之和等于总分。</p>
+          <p class="eyebrow">8 ROLES × 14 QUESTIONS</p>
+          <h2 id="team-matrix-title">总分降序 · 每行保留 Q1 到 Q14</h2>
+          <p class="section-note">同分按固定角色顺序排列。每格是该角色在该题所得分，14 格之和等于总分；窄屏可横向查看完整矩阵。</p>
         </div>
         <div class="team-matrix-wrap" id="team-matrix"></div>
       </section>
@@ -470,8 +470,8 @@
           <h2 id="team-boundary-title">角色分数是本次相对投入，不是身份判决</h2>
         </div>
         <div>
-          <p>计分方法：每题先按该题字母到角色的映射记录 0–10 分，再累计每个角色在 7 题中的得分；结果按总分降序，同分按固定角色顺序。</p>
-          <p class="score-note">总分只反映你这次如何在 7 个情境中分配关注，不代表能力高低、固定人格或团队地位。</p>
+          <p>计分方法：每题先按该题字母到角色的映射记录 0–10 分，再累计每个角色在 14 题中的得分；结果按总分降序，同分按固定角色顺序。</p>
+          <p class="score-note">总分只反映你这次如何在 14 个情境中分配关注，不代表能力高低、固定人格或团队地位。</p>
           <p class="scientific-note">受公共团队角色理论启发，非官方测评；原创题项未经本土心理测量学验证，仅供自我反思与协作对话，不用于招聘、绩效或人事决策。</p>
         </div>
       </section>

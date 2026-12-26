@@ -82,6 +82,7 @@ export function createTeamRoleController({
     "invalid-json": "团队角色本地草稿已损坏，已安全回退为空白状态。",
     "unsupported-version": "团队角色本地数据版本不受支持，未读取其中的答案。",
     "invalid-data": "团队角色本地数据无法通过校验，已安全回退。",
+    "legacy-questionnaire": "检测到旧版 7 题团队角色记录；新题库为 14 题，请重新测评，旧答案不会混入。",
     "storage-unavailable": "浏览器阻止了本地存储；本次团队角色答案仅保留在当前页面。",
   };
 
@@ -134,7 +135,10 @@ export function createTeamRoleController({
   }
 
   function renderIntro() {
-    if (storageIssue && storageIssue !== "storage-unavailable") {
+    if (storageIssue === "legacy-questionnaire") {
+      dom.localTitle.textContent = "检测到旧版 7 题团队角色记录";
+      dom.localCopy.textContent = "新版扩充为 14 题并使用数字单选，旧答案不会混入。请重新开始本题型测评。";
+    } else if (storageIssue && storageIssue !== "storage-unavailable") {
       dom.localTitle.textContent = "发现无法读取的团队角色数据";
       dom.localCopy.textContent = "应用没有把它猜成默认答案。你可以重新开始本题型测评。";
     } else if (memoryOnly) {
@@ -158,7 +162,7 @@ export function createTeamRoleController({
     dom.primary.textContent = label;
     dom.bottomStart.textContent = label;
     dom.secondary.hidden = !draft;
-    dom.clearIntro.hidden = !draft;
+    dom.clearIntro.hidden = !draft && storageIssue !== "legacy-questionnaire";
   }
 
   function persist() {
@@ -202,7 +206,13 @@ export function createTeamRoleController({
 
   function renderAllocation(sum) {
     const safeSum = Number.isInteger(sum) ? sum : 0;
-    dom.allocation.innerHTML = `已分配 <strong>${safeSum}</strong> / 10`;
+    const difference = safeSum - 10;
+    const balance = difference === 0
+      ? "恰好 10 分"
+      : difference < 0
+        ? `还差 ${Math.abs(difference)} 分`
+        : `超出 ${difference} 分`;
+    dom.allocation.innerHTML = `已分配 <strong>${safeSum}</strong> / 10 · <span data-remaining>${balance}</span>`;
     dom.allocation.classList.toggle("is-valid", safeSum === 10);
     dom.allocation.classList.toggle("is-invalid", safeSum !== 10);
   }
@@ -215,25 +225,27 @@ export function createTeamRoleController({
 
   function renderStatements() {
     const question = TEAM_ROLE_QUESTIONS[draft.currentIndex];
-    dom.statements.innerHTML = getTeamRoleOptions(question).map((option, index) => {
-      const inputId = `team-points-${question.id}-${option.roleId}`;
+    dom.statements.innerHTML = getTeamRoleOptions(question).map((option) => {
+      const groupId = `team-statement-${question.id}-${option.roleId}`;
+      const groupName = `team-points-${question.id}-${option.roleId}`;
       const value = draft.answers[question.id][option.roleId];
       return `
-        <div class="team-statement" data-role="${option.roleId}">
-          <label class="team-statement-label" for="${inputId}">
+        <div class="team-statement" role="radiogroup" aria-labelledby="${groupId}" data-role="${option.roleId}">
+          <div class="team-statement-label" id="${groupId}">
             <span class="team-letter" aria-hidden="true">${option.letter}</span>
-            <span>${option.text}</span>
-          </label>
-          <div class="team-stepper">
-            <button type="button" data-adjust="-1" data-role="${option.roleId}"
-              aria-label="减少陈述 ${option.letter} 的分数" ${value <= 0 ? "disabled" : ""}>−</button>
-            <input id="${inputId}" type="range" min="0" max="10" step="1"
-              value="${value}" data-role="${option.roleId}"
-              aria-label="陈述 ${option.letter}：${option.text}"
-              aria-valuetext="${value} 分">
-            <output for="${inputId}" data-output="${option.roleId}">${value}</output>
-            <button type="button" data-adjust="1" data-role="${option.roleId}"
-              aria-label="增加陈述 ${option.letter} 的分数" ${value >= 10 ? "disabled" : ""}>+</button>
+            <span class="team-statement-copy">${option.text}</span>
+            <span class="team-statement-current">当前 <output data-output="${option.roleId}">${value}</output> 分</span>
+          </div>
+          <div class="team-points">
+            ${Array.from({ length: 11 }, (_, points) => {
+              const inputId = `${groupName}-${points}`;
+              return `
+                <input class="sr-only team-point-input" id="${inputId}" type="radio"
+                  name="${groupName}" value="${points}" data-role="${option.roleId}"
+                  aria-label="${points} 分" ${points === value ? "checked" : ""}>
+                <label class="team-point-button" for="${inputId}" data-value="${points}">${points}</label>
+              `;
+            }).join("")}
           </div>
         </div>
       `;
@@ -265,7 +277,15 @@ export function createTeamRoleController({
       : draft
         ? `已自动保存在此设备 · ${formatClock(draft.updatedAt)}`
         : "";
-    if (focus) dom.legend.focus({ preventScroll: true });
+    if (focus) {
+      dom.legend.focus({ preventScroll: true });
+      if (typeof window.matchMedia === "function" && window.matchMedia("(max-width: 959px)").matches) {
+        dom.form.scrollIntoView({
+          behavior: prefersReducedMotion() ? "auto" : "smooth",
+          block: "start",
+        });
+      }
+    }
   }
 
   function renderView(view, focus = false) {
@@ -314,25 +334,24 @@ export function createTeamRoleController({
 
   function setPoints(roleId, rawValue) {
     if (!draft) return;
-    const value = Math.max(0, Math.min(10, Math.trunc(Number(rawValue))));
-    if (!Number.isInteger(value)) return;
     const question = TEAM_ROLE_QUESTIONS[draft.currentIndex];
+    const value = Number(rawValue);
+    if (!Number.isInteger(value) || value < 0 || value > 10) {
+      // 非法值不写入答案；把单选状态恢复为已存分，避免界面选中态与计分数据不一致。
+      const current = draft.answers[question.id][roleId];
+      const input = dom.statements.querySelector(
+        `input[type="radio"][data-role="${roleId}"][value="${current}"]`,
+      );
+      if (input) input.checked = true;
+      return;
+    }
     draft.answers[question.id][roleId] = value;
     draft.status = "draft";
     draft.completedAt = null;
     draft.updatedAt = nowIso();
     persist();
-    const input = dom.statements.querySelector(`input[data-role="${roleId}"]`);
-    if (input) {
-      input.value = String(value);
-      input.setAttribute("aria-valuetext", `${value} 分`);
-    }
     const output = dom.statements.querySelector(`output[data-output="${roleId}"]`);
     if (output) output.textContent = String(value);
-    const decrement = dom.statements.querySelector(`button[data-adjust="-1"][data-role="${roleId}"]`);
-    const increment = dom.statements.querySelector(`button[data-adjust="1"][data-role="${roleId}"]`);
-    if (decrement) decrement.disabled = value <= 0;
-    if (increment) increment.disabled = value >= 10;
     dom.error.hidden = true;
     dom.error.textContent = "";
     updateAllocation();
@@ -354,11 +373,11 @@ export function createTeamRoleController({
       const problem = validation.invalidQuestions.find((entry) => entry.id === firstId);
       let reason = "存在非整数、缺失或未知的角色分数";
       if (problem?.code === "under") {
-        reason = `已分配 ${problem.sum} 分，不足 10 分（还差 ${10 - problem.sum} 分）`;
+        reason = `不足 10 分（已分配 ${problem.sum} 分，还差 ${10 - problem.sum} 分）`;
       } else if (problem?.code === "over") {
-        reason = `已分配 ${problem.sum} 分，超出 10 分（多 ${problem.sum - 10} 分）`;
+        reason = `超出 10 分（已分配 ${problem.sum} 分，多 ${problem.sum - 10} 分）`;
       }
-      const message = `第 ${draft.currentIndex + 1} 题${reason}。已定位到第一道不合格的题，请调整后再提交。`;
+      const message = `第 ${draft.currentIndex + 1} 题${reason}，已定位到第一道不合格的题，请调整后再提交。`;
       renderQuestion({ focus: false, error: message });
       announce(message);
       dom.form.scrollIntoView({
@@ -380,22 +399,23 @@ export function createTeamRoleController({
 
   function matrixMarkup(result) {
     return `
-      <table class="team-matrix">
-        <caption class="sr-only">8 个团队角色按总分降序排列，Q1 到 Q7 为逐题得分</caption>
-        <thead>
-          <tr><th scope="col">排序</th><th scope="col">角色</th><th scope="col">总分</th>${result.questionIds.map((_, index) => `<th scope="col">Q${index + 1}</th>`).join("")}</tr>
-        </thead>
-        <tbody>
-          ${result.matrix.map((row, index) => `
-            <tr data-role-code="${row.code}">
-              <td><span class="table-rank">${String(index + 1).padStart(2, "0")}</span></td>
-              <th scope="row"><strong>${row.code}</strong> ${row.name}</th>
-              <td class="team-matrix-total" data-total="${row.total}">${row.total}</td>
-              ${row.byQuestion.map((score, scoreIndex) => `<td data-question="q${scoreIndex + 1}">${score}</td>`).join("")}
-            </tr>
-          `).join("")}
-        </tbody>
-      </table>
+      <div class="team-matrix-scroll" role="region" aria-label="团队角色逐题分数矩阵，可横向滚动" tabindex="0">
+        <table class="team-matrix">
+          <caption class="sr-only">8 个团队角色按总分降序排列，Q1 到 Q${result.questionIds.length} 为逐题得分，横向滚动可查看全部题目</caption>
+          <thead>
+            <tr><th scope="col">角色</th><th scope="col">总分</th>${result.questionIds.map((_, index) => `<th scope="col">Q${index + 1}</th>`).join("")}</tr>
+          </thead>
+          <tbody>
+            ${result.matrix.map((row) => `
+              <tr data-role-code="${row.code}">
+                <th scope="row"><strong>${row.code}</strong> ${row.name}</th>
+                <td class="team-matrix-total" data-total="${row.total}">${row.total}</td>
+                ${row.byQuestion.map((score, scoreIndex) => `<td data-question="${result.questionIds[scoreIndex]}">${score}</td>`).join("")}
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      </div>
     `;
   }
 
@@ -403,7 +423,7 @@ export function createTeamRoleController({
     if (!isResultReady()) return;
     const result = scoreTeamRole(draft.answers);
     latestResult = result;
-    dom.resultSummary.textContent = "下方保留每个角色在 7 道题中的逐题得分。排名只表示这次如何分配关注，不表示谁更有能力或更适合某种固定身份。";
+    dom.resultSummary.textContent = "下方保留每个角色在 14 道题中的逐题得分。排名只表示这次如何分配关注，不表示谁更有能力或更适合某种固定身份。";
     dom.resultMeta.textContent = `类型：team-role · ${TEAM_ROLE_QUESTIONS.length} 题 × ${TEAM_ROLES.length} 角色 · 开始于 ${formatDateTime(draft.startedAt)} · 完成于 ${formatDateTime(draft.completedAt)}`;
     dom.resultStorageNote.hidden = !memoryOnly;
     dom.resultStorageNote.textContent = memoryOnly
@@ -484,17 +504,10 @@ export function createTeamRoleController({
     dom.bottomStart.addEventListener("click", handlePrimary);
     dom.secondary.addEventListener("click", () => startNew());
     dom.clearIntro.addEventListener("click", clearCurrent);
-    dom.statements.addEventListener("input", (event) => {
-      if (event.target instanceof HTMLInputElement && event.target.type === "range") {
+    dom.statements.addEventListener("change", (event) => {
+      if (event.target instanceof HTMLInputElement && event.target.matches('input[type="radio"][data-role]')) {
         setPoints(event.target.dataset.role, event.target.value);
       }
-    });
-    dom.statements.addEventListener("click", (event) => {
-      const button = event.target.closest?.("button[data-adjust]");
-      if (!button || !draft) return;
-      const question = TEAM_ROLE_QUESTIONS[draft.currentIndex];
-      const next = draft.answers[question.id][button.dataset.role] + Number(button.dataset.adjust);
-      setPoints(button.dataset.role, next);
     });
     dom.form.addEventListener("submit", (event) => {
       event.preventDefault();

@@ -9,8 +9,9 @@ import {
   validateTeamRoleAnswers,
 } from "./team-role-scoring.js";
 
-export const TEAM_ROLE_STORAGE_KEY = "team-role-lab:v3:team-role";
-export const TEAM_ROLE_STORAGE_VERSION = 1;
+export const TEAM_ROLE_STORAGE_KEY = "team-role-lab:v4:team-role";
+export const LEGACY_TEAM_ROLE_STORAGE_KEY = "team-role-lab:v3:team-role";
+export const TEAM_ROLE_STORAGE_VERSION = 2;
 
 function isPlainObject(value) {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -104,7 +105,13 @@ export function loadTeamRoleAssessment(storage) {
     return { data: null, issue: "storage-unavailable" };
   }
   try {
-    return parseTeamRoleAssessment(storage.getItem(TEAM_ROLE_STORAGE_KEY));
+    const current = storage.getItem(TEAM_ROLE_STORAGE_KEY);
+    if (current !== null) return parseTeamRoleAssessment(current);
+    // 旧键是 7 题滑块版的独立历史记录；只提示重测，绝不把旧答案映射进新题库。
+    if (storage.getItem(LEGACY_TEAM_ROLE_STORAGE_KEY) !== null) {
+      return { data: null, issue: "legacy-questionnaire" };
+    }
+    return { data: null, issue: null };
   } catch {
     return { data: null, issue: "storage-unavailable" };
   }
@@ -118,6 +125,12 @@ export function saveTeamRoleAssessment(storage, assessment) {
   }
   try {
     storage.setItem(TEAM_ROLE_STORAGE_KEY, JSON.stringify(assessment));
+    // 新草稿已成功落盘后才清理旧 7 题键；清理失败也不影响新数据读取，且绝不触碰 profile。
+    try {
+      storage.removeItem(LEGACY_TEAM_ROLE_STORAGE_KEY);
+    } catch {
+      // 旧键会被新键优先级遮蔽，保留它不会造成混用。
+    }
     return { ok: true, issue: null };
   } catch {
     return { ok: false, issue: "storage-unavailable" };
@@ -130,6 +143,7 @@ export function clearTeamRoleAssessment(storage) {
   }
   try {
     storage.removeItem(TEAM_ROLE_STORAGE_KEY);
+    storage.removeItem(LEGACY_TEAM_ROLE_STORAGE_KEY);
     return { ok: true, issue: null };
   } catch {
     return { ok: false, issue: "storage-unavailable" };

@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -16,10 +17,17 @@ import { tmpdir } from "node:os";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { DIMENSIONS, ITEMS } from "../js/dimensions.js";
 import { scoreAssessment, validateAnswers } from "../js/scoring.js";
+import {
+  TEAM_ROLE_QUESTIONS,
+  TEAM_ROLES,
+} from "../js/team-role.js";
+import { scoreTeamRole } from "../js/team-role-scoring.js";
 
 const root = resolve(process.cwd());
 const STORAGE_KEY = "team-role-lab:v2";
 const LEGACY_KEY = "team-role-lab:v1";
+const TEAM_ROLE_STORAGE_KEY = "team-role-lab:v4:team-role";
+const TEAM_ROLE_LEGACY_KEY = "team-role-lab:v3:team-role";
 const ANSWER_PLAN = [
   2, 1, 5, 5, 4,
   4, 5, 4, 5, 4,
@@ -1602,18 +1610,62 @@ try {
   await sleep(460);
   await screenshot("assessment-mobile.png");
 
-  // 多类型 E2E：团队角色完整成功/拒绝路径、矩阵、刷新/历史与两类型隔离。
-  await evaluate("localStorage.clear()");
+  // 多类型 E2E：旧 7 题提示、14 题团队角色数字单选、拒绝路径、矩阵、刷新/历史与两类型隔离。
+  const TEAM_POINT_PLAN = TEAM_ROLE_QUESTIONS.map((_, questionIndex) => {
+    if (questionIndex === 0) return [10, 0, 0, 0, 0, 0, 0, 0];
+    if (questionIndex === 1) return [3, 1, 2, 4, 0, 0, 0, 0];
+    const points = Array(8).fill(0);
+    points[(questionIndex - 2) % 8] = 10;
+    return points;
+  });
+  const expectedTeamAnswers = Object.fromEntries(TEAM_ROLE_QUESTIONS.map((question, questionIndex) => [
+    question.id,
+    Object.fromEntries(question.roleOrder.map((roleId, statementIndex) => [
+      roleId,
+      TEAM_POINT_PLAN[questionIndex][statementIndex],
+    ])),
+  ]));
+  const expectedTeamResult = scoreTeamRole(expectedTeamAnswers);
+  const legacyTeamRecord = JSON.stringify({
+    version: 1,
+    type: "team-role",
+    status: "draft",
+    answers: { q1: { PL: 10, SH: 0, RI: 0, CW: 0, ME: 0, TW: 0, CO: 0, FI: 0 } },
+    currentIndex: 0,
+    startedAt: "2026-12-27T00:00:00.000Z",
+    updatedAt: "2026-12-27T00:01:00.000Z",
+    completedAt: null,
+  });
+  await evaluate(`(() => {
+    localStorage.clear();
+    localStorage.setItem(${JSON.stringify(TEAM_ROLE_LEGACY_KEY)}, ${JSON.stringify(legacyTeamRecord)});
+  })()`);
   await cdp.send("Emulation.setDeviceMetricsOverride", {
     width: 1366,
     height: 768,
     deviceScaleFactor: 1,
     mobile: false,
   });
-  await cdp.send("Page.navigate", { url: `${baseUrl}#team-role/intro` });
+  await evaluate(`location.hash = '#team-role/intro'`);
+  await reload();
   await waitUntil("document.readyState === 'complete' && !document.getElementById('view-team-intro').hidden", 16000);
   assert.equal(await evaluate("document.querySelector('[data-type-switch=\"team-role\"]').getAttribute('aria-pressed')"), "true");
   assert.equal(await evaluate("location.hash"), "#team-role/intro");
+  const teamLegacyNotice = await evaluate(`({
+    title: document.getElementById('team-local-state-title').textContent,
+    copy: document.getElementById('team-local-state-copy').textContent,
+    alertVisible: !document.getElementById('storage-alert').hidden,
+    alertText: document.getElementById('storage-alert-text').textContent,
+    resultsHidden: document.getElementById('view-team-results').hidden,
+    legacyStillThere: localStorage.getItem(${JSON.stringify(TEAM_ROLE_LEGACY_KEY)}) !== null,
+  })`);
+  assert.match(teamLegacyNotice.title, /旧版 7 题/);
+  assert.match(teamLegacyNotice.copy, /14 题/);
+  assert.equal(teamLegacyNotice.alertVisible, true);
+  assert.match(teamLegacyNotice.alertText, /旧版 7 题/);
+  assert.equal(teamLegacyNotice.resultsHidden, true);
+  assert.equal(teamLegacyNotice.legacyStillThere, true);
+  await screenshot("team-legacy-notice-1366x768.png");
   await screenshot("team-intro-1366x768.png");
   await cdp.send("Emulation.setDeviceMetricsOverride", {
     width: 375,
@@ -1640,95 +1692,130 @@ try {
   await sleep(150);
   await resetScroll();
   await clickSelectorByMouse("#team-primary-action");
-  await waitUntil("!document.getElementById('view-team-assessment').hidden && document.querySelectorAll('#team-statement-grid input[type=range]').length === 8");
-  assert.equal(await evaluate("document.getElementById('team-answer-fieldset').tagName"), "FIELDSET");
-  assert.equal(await evaluate("document.getElementById('team-question-legend').tagName"), "LEGEND");
-  assert.equal(await evaluate("document.querySelectorAll('#team-statement-grid input[type=range]').length"), 8);
-
-  const setTeamPoints = async (index, values) => {
-    await evaluate(`(() => {
-      const inputs = [...document.querySelectorAll('#team-statement-grid input[type=range]')];
-      ${JSON.stringify(values)}.forEach((value, itemIndex) => {
-        inputs[itemIndex].value = String(value);
-        inputs[itemIndex].dispatchEvent(new Event('input', { bubbles: true }));
-      });
-    })()`);
-  };
-  await setTeamPoints(0, [10, 1]);
-  assert.match(await evaluate("document.getElementById('team-allocation').textContent"), /已分配\s*11\s*\/\s*10/);
-  await clickSelectorByMouse("#team-submit-assessment");
-  await waitUntil("!document.getElementById('team-form-error').hidden && document.getElementById('team-form-error').textContent.includes('超出 10 分')");
-  assert.match(await evaluate("document.getElementById('team-form-error').textContent"), /第 1 题.*超出 10 分.*多 1 分/);
-  assert.equal(await evaluate("document.activeElement?.id"), "team-question-legend");
-
-  await setTeamPoints(0, [10, 0]);
-  await evaluate("document.getElementById('team-next-question').click()");
-  await waitUntil("document.getElementById('team-question-position').textContent === '第 2 / 7 题'");
-  await setTeamPoints(0, [9]);
-  await evaluate("document.getElementById('team-submit-assessment').click()");
-  await waitUntil("document.getElementById('team-form-error').textContent.includes('不足 10 分') && document.getElementById('team-question-position').textContent === '第 2 / 7 题'");
-  assert.match(await evaluate("document.getElementById('team-form-error').textContent"), /第 2 题.*不足 10 分.*还差 1 分/);
-  assert.equal(await evaluate("document.activeElement?.id"), "team-question-legend");
-
-  for (let questionIndex = 1; questionIndex < 7; questionIndex += 1) {
-    if (questionIndex > 1) {
-      await evaluate("document.getElementById('team-next-question').click()");
-      await waitUntil(`document.getElementById('team-question-position').textContent === '第 ${questionIndex + 1} / 7 题'`);
-    }
-    await setTeamPoints(questionIndex, [10]);
-    assert.match(await evaluate("document.getElementById('team-allocation').textContent"), /已分配\s*10\s*\/\s*10/);
-  }
-  await resetScroll();
-  await sleep(120);
-  const teamAssessmentLayout = await evaluate(`(() => {
-    const rect = (selector) => {
-      const r = document.querySelector(selector).getBoundingClientRect();
-      return { left: r.left, right: r.right, width: r.width, height: r.height };
-    };
+  await waitUntil("!document.getElementById('view-team-assessment').hidden && document.querySelectorAll('#team-statement-grid .team-point-button').length === 88");
+  const teamInitial = await evaluate(`(() => {
+    const groups = [...document.querySelectorAll('#team-statement-grid .team-statement[role="radiogroup"]')];
+    const stored = JSON.parse(localStorage.getItem(${JSON.stringify(TEAM_ROLE_STORAGE_KEY)}) || 'null');
     return {
-      scrollWidth: document.documentElement.scrollWidth,
-      innerWidth: window.innerWidth,
-      panel: rect('#view-team-assessment .team-question-panel'),
-      submit: rect('#team-submit-assessment'),
-      minRangeHeight: Math.min(...[...document.querySelectorAll('#team-statement-grid input[type=range]')].map((node) => node.getBoundingClientRect().height)),
-      scrollHeight: document.documentElement.scrollHeight,
-      innerHeight: window.innerHeight,
+      fieldset: document.getElementById('team-answer-fieldset').tagName,
+      legend: document.getElementById('team-question-legend').tagName,
+      groups: groups.length,
+      allLabelled: groups.every((group) => Boolean(document.getElementById(group.getAttribute('aria-labelledby')))),
+      radios: document.querySelectorAll('#team-statement-grid input[type="radio"]').length,
+      ranges: document.querySelectorAll('#team-statement-grid input[type="range"]').length,
+      anyRange: document.querySelectorAll('input[type="range"]').length,
+      buttons: document.querySelectorAll('#team-statement-grid .team-point-button').length,
+      checkedPerGroup: groups.map((group) => group.querySelectorAll('input[type="radio"]:checked').length),
+      zeroChecked: groups.every((group) => group.querySelector('input[type="radio"]:checked')?.value === '0'),
+      allocationLive: document.getElementById('team-allocation').getAttribute('aria-live'),
+      allocationText: document.getElementById('team-allocation').textContent.trim(),
+      legacyRemoved: localStorage.getItem(${JSON.stringify(TEAM_ROLE_LEGACY_KEY)}) === null,
+      stored,
     };
   })()`);
-  const teamAssessmentLayoutText = JSON.stringify(teamAssessmentLayout);
-  assert.ok(teamAssessmentLayout.scrollWidth <= teamAssessmentLayout.innerWidth + 1, teamAssessmentLayoutText);
-  assert.ok(
-    teamAssessmentLayout.panel.left >= 20 && teamAssessmentLayout.panel.right <= teamAssessmentLayout.innerWidth - 20,
-    teamAssessmentLayoutText,
-  );
-  assert.ok(teamAssessmentLayout.submit.left >= 20 && teamAssessmentLayout.submit.height >= 44, teamAssessmentLayoutText);
-  assert.ok(teamAssessmentLayout.minRangeHeight >= 44, teamAssessmentLayoutText);
-  assert.ok(teamAssessmentLayout.scrollHeight <= teamAssessmentLayout.innerHeight + 1, teamAssessmentLayoutText);
-  await screenshot("team-assessment-1366x768.png");
+  assert.equal(teamInitial.fieldset, "FIELDSET");
+  assert.equal(teamInitial.legend, "LEGEND");
+  assert.equal(teamInitial.groups, 8);
+  assert.equal(teamInitial.allLabelled, true);
+  assert.equal(teamInitial.radios, 88);
+  assert.equal(teamInitial.ranges, 0);
+  assert.equal(teamInitial.anyRange, 0);
+  assert.equal(teamInitial.buttons, 88);
+  assert.deepEqual(teamInitial.checkedPerGroup, Array(8).fill(1));
+  assert.equal(teamInitial.zeroChecked, true);
+  assert.equal(teamInitial.allocationLive, "polite");
+  assert.match(teamInitial.allocationText, /已分配\s*0\s*\/\s*10/);
+  assert.match(teamInitial.allocationText, /还差 10 分/);
+  assert.equal(teamInitial.legacyRemoved, true);
+  assert.equal(teamInitial.stored.version, 2);
+  assert.equal(teamInitial.stored.status, "draft");
+  assert.equal(Object.keys(teamInitial.stored.answers).length, 14);
 
-  await cdp.send("Input.dispatchKeyEvent", {
-    type: "keyDown",
-    key: "Tab",
-    code: "Tab",
-    windowsVirtualKeyCode: 9,
-  });
-  await cdp.send("Input.dispatchKeyEvent", {
-    type: "keyUp",
-    key: "Tab",
-    code: "Tab",
-    windowsVirtualKeyCode: 9,
-  });
-  await evaluate("document.querySelector('#team-statement-grid input[type=range]').focus()");
-  const teamRangeFocus = await evaluate(`(() => {
-    const active = document.activeElement;
+  const clickTeamPoint = async (statementIndex, value) => {
+    const selector = `#team-statement-grid .team-statement:nth-child(${statementIndex + 1}) .team-point-button[data-value="${value}"]`;
+    const info = await clickSelectorByMouse(selector);
+    assert.ok(
+      info.width >= 44 && info.height >= 44,
+      `团队数字按钮不足 44px：${selector} ${info.width}×${info.height}`,
+    );
+    return info;
+  };
+
+  const readTeamQuestionState = () => evaluate(`(() => {
+    const statements = [...document.querySelectorAll('#team-statement-grid .team-statement')];
+    return {
+      position: document.getElementById('team-question-position').textContent.trim(),
+      allocation: document.getElementById('team-allocation').textContent.trim(),
+      allocationValid: document.getElementById('team-allocation').classList.contains('is-valid'),
+      allocationLive: document.getElementById('team-allocation').getAttribute('aria-live'),
+      errorHidden: document.getElementById('team-form-error').hidden,
+      errorText: document.getElementById('team-form-error').textContent,
+      outputs: statements.map((statement) => statement.querySelector('output[data-output]').textContent),
+      checked: statements.map((statement) => statement.querySelector('input[type="radio"]:checked')?.value ?? null),
+      checkedCount: statements.reduce((count, statement) => count + statement.querySelectorAll('input[type="radio"]:checked').length, 0),
+      selectedMarkers: statements.map((statement) => {
+        const label = statement.querySelector('input[type="radio"]:checked + .team-point-button');
+        if (!label) return null;
+        const style = getComputedStyle(label);
+        return {
+          content: getComputedStyle(label, '::after').content,
+          background: style.backgroundColor,
+          borderWidth: style.borderTopWidth,
+        };
+      }),
+      activeId: document.activeElement?.id ?? '',
+    };
+  })()`);
+
+  // 第 1 题：真实鼠标点击数字按钮 10 与 1，合计 11 分，提交必须被拒绝并定位到第 1 题。
+  await clickTeamPoint(0, 10);
+  await clickTeamPoint(1, 1);
+  const q1Over = await readTeamQuestionState();
+  assert.match(q1Over.allocation, /已分配\s*11\s*\/\s*10/);
+  assert.match(q1Over.allocation, /超出 1 分/);
+  assert.equal(q1Over.allocationValid, false);
+  assert.equal(q1Over.allocationLive, "polite");
+  assert.equal(q1Over.outputs[0], "10");
+  assert.equal(q1Over.outputs[1], "1");
+  assert.equal(q1Over.checked[0], "10");
+  assert.equal(q1Over.checked[1], "1");
+  assert.equal(q1Over.checkedCount, 8);
+  assert.ok(q1Over.selectedMarkers[0].content.includes("✓"), "选中按钮应有 ✓ 非颜色信号");
+  assert.match(q1Over.selectedMarkers[0].borderWidth, /2px/);
+  assert.notEqual(q1Over.selectedMarkers[0].background, q1Over.selectedMarkers[2].background);
+  await clickSelectorByMouse("#team-submit-assessment");
+  await waitUntil("!document.getElementById('team-form-error').hidden && document.getElementById('team-form-error').textContent.includes('超出 10 分')");
+  const q1Rejected = await readTeamQuestionState();
+  assert.match(q1Rejected.errorText, /第 1 题.*超出 10 分.*多 1 分/);
+  assert.equal(q1Rejected.position, "第 1 / 14 题");
+  assert.equal(q1Rejected.activeId, "team-question-legend");
+  assert.equal(await evaluate("document.getElementById('view-team-results').hidden"), true);
+
+  // 点回 0 即恢复恰好 10 分，错误提示移除，进度和第 1 题导航同步。
+  await clickTeamPoint(1, 0);
+  const q1Fixed = await readTeamQuestionState();
+  assert.match(q1Fixed.allocation, /已分配\s*10\s*\/\s*10/);
+  assert.match(q1Fixed.allocation, /恰好 10 分/);
+  assert.equal(q1Fixed.allocationValid, true);
+  assert.equal(q1Fixed.outputs[1], "0");
+  assert.equal(q1Fixed.checked[1], "0");
+  assert.equal(q1Fixed.errorHidden, true);
+  assert.equal(await evaluate("document.getElementById('team-answered-count').textContent"), "1 / 14 题已分配合格");
+  assert.equal(await evaluate("document.querySelectorAll('#team-question-nav .question-dot.is-answered').length"), 1);
+
+  // 键盘：方向键切换选项、空格选择，并验证焦点环完整可见。
+  await primeKeyboardModality();
+  const teamFocusRing = await evaluate(`(() => {
+    const input = document.querySelectorAll('#team-statement-grid .team-statement')[7].querySelector('input[type="radio"]:checked');
+    input.focus({ preventScroll: true });
+    const label = input.nextElementSibling;
     const panel = document.querySelector('#view-team-assessment .team-question-panel');
-    const rect = active.getBoundingClientRect();
+    const rect = label.getBoundingClientRect();
     const panelRect = panel.getBoundingClientRect();
-    const styles = getComputedStyle(active);
+    const styles = getComputedStyle(label);
     const spread = (parseFloat(styles.outlineWidth) || 0) + (parseFloat(styles.outlineOffset) || 0);
     return {
-      isRange: active.matches('#team-statement-grid input[type=range]'),
-      focusVisible: active.matches(':focus-visible'),
+      focusVisible: input.matches(':focus-visible'),
       outlineWidth: parseFloat(styles.outlineWidth) || 0,
       left: rect.left - spread,
       right: rect.right + spread,
@@ -1736,9 +1823,143 @@ try {
       panelRight: panelRect.right,
     };
   })()`);
-  assert.ok(teamRangeFocus.isRange && teamRangeFocus.focusVisible, "团队角色滑块应有可见键盘焦点");
-  assert.ok(teamRangeFocus.outlineWidth >= 3);
-  assert.ok(teamRangeFocus.left >= teamRangeFocus.panelLeft - 0.5 && teamRangeFocus.right <= teamRangeFocus.panelRight + 0.5);
+  assert.equal(teamFocusRing.focusVisible, true, "数字按钮键盘焦点应处于 focus-visible");
+  assert.ok(teamFocusRing.outlineWidth >= 3, `数字按钮焦点环不足 3px：${teamFocusRing.outlineWidth}`);
+  assert.ok(
+    teamFocusRing.left >= teamFocusRing.panelLeft - 0.5
+      && teamFocusRing.right <= teamFocusRing.panelRight + 0.5,
+    "数字按钮焦点环被裁切",
+  );
+  const pressKey = async (key, code, windowsVirtualKeyCode, text = undefined) => {
+    const payload = {
+      type: "keyDown",
+      key,
+      code,
+      windowsVirtualKeyCode,
+      nativeVirtualKeyCode: windowsVirtualKeyCode,
+      ...(text === undefined ? {} : { text }),
+    };
+    await cdp.send("Input.dispatchKeyEvent", payload);
+    await cdp.send("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key,
+      code,
+      windowsVirtualKeyCode,
+      nativeVirtualKeyCode: windowsVirtualKeyCode,
+    });
+  };
+  await pressKey("ArrowRight", "ArrowRight", 39);
+  await waitUntil(`document.querySelectorAll('#team-statement-grid .team-statement')[7].querySelector('input[type="radio"]:checked')?.value === "1"`);
+  const q1Arrow = await readTeamQuestionState();
+  assert.equal(q1Arrow.outputs[7], "1");
+  assert.match(q1Arrow.allocation, /已分配\s*11\s*\/\s*10/);
+  assert.match(q1Arrow.allocation, /超出 1 分/);
+  await pressKey("ArrowLeft", "ArrowLeft", 37);
+  await waitUntil(`document.querySelectorAll('#team-statement-grid .team-statement')[7].querySelector('input[type="radio"]:checked')?.value === "0"`);
+  const q1ArrowBack = await readTeamQuestionState();
+  assert.equal(q1ArrowBack.outputs[7], "0");
+  assert.match(q1ArrowBack.allocation, /恰好 10 分/);
+  await primeKeyboardModality();
+  await evaluate(`document.querySelectorAll('#team-statement-grid .team-statement')[7].querySelector('input[type="radio"][value="2"]').focus({ preventScroll: true })`);
+  await pressKey(" ", "Space", 32, " ");
+  await waitUntil(`document.querySelectorAll('#team-statement-grid .team-statement')[7].querySelector('input[type="radio"]:checked')?.value === "2"`);
+  const q1Space = await readTeamQuestionState();
+  assert.equal(q1Space.outputs[7], "2");
+  assert.match(q1Space.allocation, /已分配\s*12\s*\/\s*10/);
+  assert.match(q1Space.allocation, /超出 2 分/);
+  await clickTeamPoint(7, 0);
+  assert.match((await readTeamQuestionState()).allocation, /恰好 10 分/);
+
+  // 第 2 题：故意只分 9 分被拒绝并定位；随后用 3+1+2+4=10 完成。
+  await clickSelectorByMouse("#team-next-question");
+  await waitUntil("document.getElementById('team-question-position').textContent.trim() === '第 2 / 14 题'");
+  assert.equal(await evaluate("document.activeElement?.id"), "team-question-legend");
+  await clickTeamPoint(0, 9);
+  const q2Under = await readTeamQuestionState();
+  assert.match(q2Under.allocation, /已分配\s*9\s*\/\s*10/);
+  assert.match(q2Under.allocation, /还差 1 分/);
+  await clickSelectorByMouse("#team-submit-assessment");
+  await waitUntil("!document.getElementById('team-form-error').hidden && document.getElementById('team-form-error').textContent.includes('不足 10 分')");
+  const q2Rejected = await readTeamQuestionState();
+  assert.match(q2Rejected.errorText, /第 2 题.*不足 10 分.*还差 1 分/);
+  assert.equal(q2Rejected.position, "第 2 / 14 题");
+  assert.equal(q2Rejected.activeId, "team-question-legend");
+  assert.equal(await evaluate("document.getElementById('view-team-results').hidden"), true);
+  await clickTeamPoint(0, 3);
+  await clickTeamPoint(1, 1);
+  await clickTeamPoint(2, 2);
+  await clickTeamPoint(3, 4);
+  const q2Done = await readTeamQuestionState();
+  assert.deepEqual(q2Done.outputs, ["3", "1", "2", "4", "0", "0", "0", "0"]);
+  assert.deepEqual(q2Done.checked, ["3", "1", "2", "4", "0", "0", "0", "0"]);
+  assert.match(q2Done.allocation, /已分配\s*10\s*\/\s*10/);
+  assert.match(q2Done.allocation, /恰好 10 分/);
+  assert.equal(q2Done.allocationValid, true);
+  assert.equal(q2Done.errorHidden, true);
+
+  const measureTeamAssessment = () => evaluate(`(() => {
+    const panel = document.querySelector('#view-team-assessment .team-question-panel');
+    const panelRect = panel.getBoundingClientRect();
+    const buttons = [...document.querySelectorAll('#team-statement-grid .team-point-button')];
+    const buttonRects = buttons.map((button) => {
+      const rect = button.getBoundingClientRect();
+      return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height };
+    });
+    const rows = [...document.querySelectorAll('#team-statement-grid .team-statement')].map((row) => {
+      const rect = row.getBoundingClientRect();
+      return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, height: rect.height };
+    });
+    const progressBlock = document.querySelector('#view-team-assessment .progress-copy')?.parentElement;
+    const progressCopy = document.querySelector('#view-team-assessment .progress-copy');
+    const progressPercent = document.getElementById('team-progress-percent');
+    const progressBlockRect = progressBlock?.getBoundingClientRect();
+    const progressCopyRect = progressCopy?.getBoundingClientRect();
+    const progressPercentRect = progressPercent?.getBoundingClientRect();
+    return {
+      innerWidth: window.innerWidth,
+      innerHeight: window.innerHeight,
+      scrollWidth: document.documentElement.scrollWidth,
+      scrollHeight: document.documentElement.scrollHeight,
+      panel: { left: panelRect.left, right: panelRect.right, top: panelRect.top, bottom: panelRect.bottom, width: panelRect.width },
+      buttonCount: buttons.length,
+      minButtonWidth: Math.min(...buttonRects.map((rect) => rect.width)),
+      minButtonHeight: Math.min(...buttonRects.map((rect) => rect.height)),
+      buttonsWithinViewportX: buttonRects.every((rect) => rect.left >= 20 && rect.right <= window.innerWidth - 20),
+      buttonsWithinViewportY: buttonRects.every((rect) => rect.top >= 0 && rect.bottom <= window.innerHeight + 0.5),
+      rowsWithinPanel: rows.every((rect) => rect.left >= panelRect.left - 0.5 && rect.right <= panelRect.right + 0.5),
+      rowsNoOverlap: rows.every((rect, index) => index === 0 || rect.top >= rows[index - 1].bottom - 0.5),
+      allButtonsTextFits: buttons.every((button) => button.scrollWidth <= button.clientWidth + 1 && button.scrollHeight <= button.clientHeight + 1),
+      rangeCount: document.querySelectorAll('input[type="range"]').length,
+      progress: progressBlockRect && progressCopyRect && progressPercentRect ? {
+        blockWidth: progressBlockRect.width,
+        copyWidth: progressCopyRect.width,
+        percentRightGap: progressBlockRect.right - progressPercentRect.right,
+      } : null,
+    };
+  })()`);
+  const assertTeamDesktopFit = (layout, label) => {
+    const text = `${label} ${JSON.stringify(layout)}`;
+    assert.equal(layout.buttonCount, 88, text);
+    assert.equal(layout.rangeCount, 0, text);
+    assert.ok(layout.minButtonWidth >= 44 && layout.minButtonHeight >= 44, text);
+    assert.ok(layout.scrollWidth <= layout.innerWidth + 1, text);
+    assert.ok(layout.scrollHeight <= layout.innerHeight + 1, text);
+    assert.ok(layout.panel.left >= 20 && layout.panel.right <= layout.innerWidth - 20, text);
+    assert.ok(layout.buttonsWithinViewportX, text);
+    assert.ok(layout.buttonsWithinViewportY, text);
+    assert.ok(layout.rowsWithinPanel && layout.rowsNoOverlap, text);
+    assert.ok(layout.allButtonsTextFits, text);
+    assert.ok(layout.progress && layout.progress.copyWidth >= layout.progress.blockWidth - 1, text);
+    assert.ok(layout.progress.percentRightGap >= -0.5 && layout.progress.percentRightGap <= 1.5, text);
+  };
+
+  await resetScroll();
+  await sleep(140);
+  const teamLayout1366 = await measureTeamAssessment();
+  assertTeamDesktopFit(teamLayout1366, "1366×768");
+  await screenshot("team-assessment-1366x768.png");
+  await primeKeyboardModality();
+  await evaluate(`document.querySelector('#team-statement-grid .team-statement:nth-child(4) input[type="radio"]:checked').focus({ preventScroll: true })`);
   await screenshot("team-assessment-1366x768-focus.png");
 
   await cdp.send("Emulation.setDeviceMetricsOverride", {
@@ -1749,15 +1970,42 @@ try {
   });
   await resetScroll();
   await sleep(150);
-  const teamAssessment720 = await evaluate(`({
-    scrollHeight: document.documentElement.scrollHeight,
-    innerHeight: window.innerHeight,
-    scrollWidth: document.documentElement.scrollWidth,
-    innerWidth: window.innerWidth,
-  })`);
-  assert.ok(teamAssessment720.scrollHeight <= teamAssessment720.innerHeight + 1);
-  assert.ok(teamAssessment720.scrollWidth <= teamAssessment720.innerWidth + 1);
+  const teamLayout1280 = await measureTeamAssessment();
+  assertTeamDesktopFit(teamLayout1280, "1280×720");
   await screenshot("team-assessment-1280x720.png");
+
+  await cdp.send("Emulation.setDeviceMetricsOverride", {
+    width: 1440,
+    height: 705,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await resetScroll();
+  await sleep(150);
+  const teamLayout1440 = await measureTeamAssessment();
+  assertTeamDesktopFit(teamLayout1440, "1440×705");
+  await screenshot("team-assessment-1440x705.png");
+
+  await cdp.send("Emulation.setDeviceMetricsOverride", {
+    width: 1024,
+    height: 768,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await resetScroll();
+  await sleep(150);
+  const teamLayout1024 = await measureTeamAssessment();
+  assert.ok(teamLayout1024.scrollWidth <= teamLayout1024.innerWidth + 1, JSON.stringify(teamLayout1024));
+  assert.ok(teamLayout1024.minButtonWidth >= 44 && teamLayout1024.minButtonHeight >= 44);
+  assert.ok(teamLayout1024.panel.left >= 20 && teamLayout1024.panel.right <= teamLayout1024.innerWidth - 20);
+  assert.ok(teamLayout1024.buttonsWithinViewportX && teamLayout1024.rowsWithinPanel && teamLayout1024.rowsNoOverlap);
+  assert.ok(teamLayout1024.progress && teamLayout1024.progress.percentRightGap <= 1.5, JSON.stringify(teamLayout1024));
+  assert.ok(
+    teamLayout1024.scrollHeight >= teamLayout1024.panel.bottom + 20 || teamLayout1024.buttonsWithinViewportY,
+    "1024×768 应先自然滚动到可完整看到面板，不裁切按钮",
+  );
+  await screenshot("team-assessment-1024x768.png");
+
   await cdp.send("Emulation.setDeviceMetricsOverride", {
     width: 375,
     height: 812,
@@ -1765,18 +2013,21 @@ try {
     mobile: true,
   });
   await resetScroll();
-  await sleep(150);
-  const teamAssessmentMobile = await evaluate(`({
-    scrollWidth: document.documentElement.scrollWidth,
-    innerWidth: window.innerWidth,
-    minControlHeight: Math.min(...[...document.querySelectorAll('#team-statement-grid input[type=range], #team-statement-grid button')].map((node) => node.getBoundingClientRect().height)),
-  })`);
-  assert.ok(teamAssessmentMobile.scrollWidth <= teamAssessmentMobile.innerWidth + 1);
-  assert.ok(teamAssessmentMobile.minControlHeight >= 44);
+  await sleep(160);
+  const teamLayout375 = await measureTeamAssessment();
+  assert.ok(teamLayout375.scrollWidth <= teamLayout375.innerWidth + 1, JSON.stringify(teamLayout375));
+  assert.ok(teamLayout375.minButtonWidth >= 44 && teamLayout375.minButtonHeight >= 44, JSON.stringify(teamLayout375));
+  assert.ok(teamLayout375.panel.left >= 20 && teamLayout375.panel.right <= teamLayout375.innerWidth - 20, JSON.stringify(teamLayout375));
+  assert.ok(teamLayout375.buttonsWithinViewportX, JSON.stringify(teamLayout375));
+  assert.ok(teamLayout375.rowsWithinPanel && teamLayout375.rowsNoOverlap, JSON.stringify(teamLayout375));
+  assert.ok(teamLayout375.progress && teamLayout375.progress.copyWidth >= teamLayout375.progress.blockWidth - 1, JSON.stringify(teamLayout375));
+  assert.ok(teamLayout375.progress.percentRightGap >= -0.5 && teamLayout375.progress.percentRightGap <= 1.5, JSON.stringify(teamLayout375));
+  assert.ok(teamLayout375.scrollHeight > teamLayout375.innerHeight, "375px 应允许自然纵向滚动");
   await screenshot("team-assessment-375x812.png");
   await scrollBelowHeader("#team-question-legend");
-  await sleep(120);
+  await sleep(140);
   await screenshot("team-questions-375x812.png");
+
   await cdp.send("Emulation.setDeviceMetricsOverride", {
     width: 1366,
     height: 768,
@@ -1786,7 +2037,24 @@ try {
   await resetScroll();
   await sleep(150);
 
-  await clickSelectorByMouse("#team-submit-assessment");
+  // 完成第 3–14 题：每题按映射给 8 条陈述中等分值（轮换位置），保证每题恰好 10 分。
+  for (let questionIndex = 2; questionIndex < TEAM_ROLE_QUESTIONS.length; questionIndex += 1) {
+    await clickSelectorByMouse("#team-next-question");
+    const targetPosition = `第 ${questionIndex + 1} / 14 题`;
+    await waitUntil(`document.getElementById('team-question-position').textContent.trim() === ${JSON.stringify(targetPosition)}`);
+    const plan = TEAM_POINT_PLAN[questionIndex];
+    for (let statementIndex = 0; statementIndex < plan.length; statementIndex += 1) {
+      if (plan[statementIndex] > 0) await clickTeamPoint(statementIndex, plan[statementIndex]);
+    }
+    const state = await readTeamQuestionState();
+    assert.match(state.allocation, /已分配\s*10\s*\/\s*10/, `第 ${questionIndex + 1} 题合计异常`);
+    assert.match(state.allocation, /恰好 10 分/);
+    assert.equal(state.outputs.join(","), plan.join(","));
+  }
+  assert.equal(await evaluate("document.getElementById('team-next-question').textContent"), "提交并查看矩阵");
+  assert.equal(await evaluate("document.getElementById('team-answered-count').textContent"), "14 / 14 题已分配合格");
+  assert.equal(await evaluate("document.querySelectorAll('#team-question-nav .question-dot.is-answered').length"), 14);
+  await clickSelectorByMouse("#team-next-question");
   await waitUntil("!document.getElementById('view-team-results').hidden && document.querySelectorAll('#team-matrix tbody tr').length === 8");
   await sleep(140);
   const teamMatrix = await evaluate(`(() => ({
@@ -1795,17 +2063,53 @@ try {
       code: row.dataset.roleCode,
       total: Number(row.querySelector('[data-total]').dataset.total),
       cells: [...row.querySelectorAll('[data-question]')].map((cell) => Number(cell.textContent)),
+      questionIds: [...row.querySelectorAll('[data-question]')].map((cell) => cell.dataset.question),
     })),
+    headerColumns: [...document.querySelectorAll('#team-matrix thead th')].map((cell) => cell.textContent.trim()),
     disclaimer: document.querySelector('.team-role-interpretation').innerText,
+    summary: document.getElementById('team-result-summary').textContent,
+    meta: document.getElementById('team-result-meta').textContent,
+    topCards: [...document.querySelectorAll('#team-top-interpretations .team-interpretation-card')].map((card) => card.innerText),
   }))()`);
   assert.equal(teamMatrix.hash, "#team-role/results");
   assert.equal(teamMatrix.rows.length, 8);
-  assert.ok(teamMatrix.rows.every((row) => row.cells.length === 7));
+  assert.equal(teamMatrix.headerColumns.length, 16);
+  assert.deepEqual(teamMatrix.headerColumns.slice(2), Array.from({ length: 14 }, (_, index) => `Q${index + 1}`));
+  assert.ok(teamMatrix.rows.every((row) => row.cells.length === 14));
+  assert.ok(teamMatrix.rows.every((row) => (
+    JSON.stringify(row.questionIds) === JSON.stringify(TEAM_ROLE_QUESTIONS.map((question) => question.id))
+  )));
   assert.ok(teamMatrix.rows.every((row) => row.cells.reduce((sum, value) => sum + value, 0) === row.total));
   assert.ok(teamMatrix.rows.every((row, index) => index === 0 || teamMatrix.rows[index - 1].total >= row.total));
+  assert.deepEqual(
+    teamMatrix.rows.map((row) => ({ code: row.code, total: row.total, byQuestion: row.cells })),
+    expectedTeamResult.matrix.map((row) => ({ code: row.code, total: row.total, byQuestion: row.byQuestion })),
+  );
+  assert.equal(teamMatrix.topCards.length, 3);
   assert.match(teamMatrix.disclaimer, /非官方/);
   assert.match(teamMatrix.disclaimer, /不用于招聘、绩效或人事决策/);
-  const teamStorageCompleted = await evaluate("localStorage.getItem('team-role-lab:v3:team-role')");
+  assert.match(teamMatrix.summary, /14 道题/);
+  assert.match(teamMatrix.meta, /team-role/);
+  const teamStorageCompleted = await evaluate(`localStorage.getItem(${JSON.stringify(TEAM_ROLE_STORAGE_KEY)})`);
+  const teamStoredCompleted = JSON.parse(teamStorageCompleted);
+  assert.equal(teamStoredCompleted.version, 2);
+  assert.equal(teamStoredCompleted.status, "complete");
+  assert.equal(Object.keys(teamStoredCompleted.answers).length, 14);
+  assert.equal(await evaluate(`localStorage.getItem(${JSON.stringify(TEAM_ROLE_LEGACY_KEY)})`), null);
+
+  const teamDesktopMatrix = await evaluate(`(() => {
+    const scroller = document.querySelector('.team-matrix-scroll');
+    const table = document.querySelector('.team-matrix');
+    return {
+      scrollerClientWidth: scroller.clientWidth,
+      scrollerScrollWidth: scroller.scrollWidth,
+      tableWidth: table.getBoundingClientRect().width,
+    };
+  })()`);
+  assert.ok(
+    teamDesktopMatrix.scrollerScrollWidth <= teamDesktopMatrix.scrollerClientWidth + 1,
+    JSON.stringify(teamDesktopMatrix),
+  );
   await screenshot("team-results-1366x768.png");
   await scrollBelowHeader("#team-matrix-title");
   await sleep(120);
@@ -1814,13 +2118,38 @@ try {
   await sleep(120);
   await screenshot("team-interpretation-1366x768.png");
   await resetScroll();
+
+  // 打印模拟：团队结果必须可见，14 列矩阵不裁切，首列不再 sticky。
+  await cdp.send("Emulation.setEmulatedMedia", { media: "print" });
+  const teamPrint = await evaluate(`(() => {
+    const results = document.getElementById('view-team-results');
+    const scroller = document.querySelector('.team-matrix-scroll');
+    const table = document.querySelector('.team-matrix');
+    const firstHead = document.querySelector('#team-matrix thead th:first-child');
+    return {
+      resultsDisplay: getComputedStyle(results).display,
+      scrollerOverflowX: getComputedStyle(scroller).overflowX,
+      tableScrollWidth: table.scrollWidth,
+      tableClientWidth: table.clientWidth,
+      headPosition: getComputedStyle(firstHead).position,
+      columns: table.querySelectorAll('thead th').length,
+    };
+  })()`);
+  await cdp.send("Emulation.setEmulatedMedia", { media: "" });
+  assert.equal(teamPrint.resultsDisplay, "block");
+  assert.equal(teamPrint.scrollerOverflowX, "visible");
+  assert.equal(teamPrint.headPosition, "static");
+  assert.ok(teamPrint.tableScrollWidth <= teamPrint.tableClientWidth + 2, JSON.stringify(teamPrint));
+  assert.equal(teamPrint.columns, 16);
+
   await cdp.send("Emulation.setDeviceMetricsOverride", {
     width: 1440,
     height: 705,
     deviceScaleFactor: 1,
     mobile: false,
   });
-  await sleep(120);
+  await resetScroll();
+  await sleep(140);
   await screenshot("team-results-1440x705.png");
   await cdp.send("Emulation.setDeviceMetricsOverride", {
     width: 375,
@@ -1828,19 +2157,52 @@ try {
     deviceScaleFactor: 1,
     mobile: true,
   });
-  await sleep(120);
-  const teamMobile = await evaluate(`({
-    scrollWidth: document.documentElement.scrollWidth,
-    innerWidth: window.innerWidth,
-    matrixLeft: document.getElementById('team-matrix').getBoundingClientRect().left,
-    matrixRight: document.getElementById('team-matrix').getBoundingClientRect().right,
-  })`);
-  assert.ok(teamMobile.scrollWidth <= teamMobile.innerWidth + 1);
-  assert.ok(teamMobile.matrixLeft >= -1 && teamMobile.matrixRight <= teamMobile.innerWidth + 1);
+  await resetScroll();
+  await sleep(140);
+  const teamMobile = await evaluate(`(() => {
+    const wrapper = document.getElementById('team-matrix');
+    const scroller = document.querySelector('.team-matrix-scroll');
+    return {
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+      matrixLeft: wrapper.getBoundingClientRect().left,
+      matrixRight: wrapper.getBoundingClientRect().right,
+      scrollerClientWidth: scroller.clientWidth,
+      scrollerScrollWidth: scroller.scrollWidth,
+    };
+  })()`);
+  assert.ok(teamMobile.scrollWidth <= teamMobile.innerWidth + 1, JSON.stringify(teamMobile));
+  assert.ok(teamMobile.matrixLeft >= 20 && teamMobile.matrixRight <= teamMobile.innerWidth - 20, JSON.stringify(teamMobile));
+  assert.ok(teamMobile.scrollerScrollWidth > teamMobile.scrollerClientWidth + 40, "窄屏矩阵应在容器内部横向滚动");
   await screenshot("team-results-375x812.png");
   await scrollBelowHeader("#team-matrix-title");
   await sleep(120);
   await screenshot("team-matrix-375x812.png");
+  const teamMobileSticky = await evaluate(`(() => {
+    const scroller = document.querySelector('.team-matrix-scroll');
+    scroller.scrollLeft = scroller.scrollWidth;
+    const scrollerRect = scroller.getBoundingClientRect();
+    const roleCell = document.querySelector('#team-matrix tbody th');
+    const roleRect = roleCell.getBoundingClientRect();
+    return {
+      scrollLeft: scroller.scrollLeft,
+      roleLeft: roleRect.left,
+      scrollerLeft: scrollerRect.left,
+      roleRight: roleRect.right,
+      scrollerRight: scrollerRect.right,
+      pageScrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    };
+  })()`);
+  assert.ok(teamMobileSticky.scrollLeft > 0, JSON.stringify(teamMobileSticky));
+  assert.ok(
+    teamMobileSticky.roleLeft >= teamMobileSticky.scrollerLeft - 2
+      && teamMobileSticky.roleRight <= teamMobileSticky.scrollerRight + 1,
+    `首列角色应固定可见：${JSON.stringify(teamMobileSticky)}`,
+  );
+  assert.ok(teamMobileSticky.pageScrollWidth <= teamMobileSticky.innerWidth + 1);
+  await sleep(120);
+  await screenshot("team-matrix-375x812-scrolled.png");
   await scrollBelowHeader("#team-top-title");
   await sleep(120);
   await screenshot("team-interpretation-375x812.png");
@@ -1850,6 +2212,7 @@ try {
     deviceScaleFactor: 1,
     mobile: false,
   });
+  await resetScroll();
 
   const downloadsBeforeTeam = new Set(readdirSync(downloadDir));
   await evaluate("document.getElementById('team-download-json').click(); document.getElementById('team-download-png').click()");
@@ -1862,28 +2225,91 @@ try {
   const teamJsonName = teamDownloads.find((name) => name.endsWith(".json"));
   const teamPngName = teamDownloads.find((name) => name.endsWith(".png"));
   assert.ok(teamJsonName && teamPngName, `团队角色导出缺失：${teamDownloads.join(",")}`);
-  const teamJson = JSON.parse(readFileSync(join(downloadDir, teamJsonName), "utf8"));
+  assert.match(teamJsonName, /^team-role-lab-team-role-/);
+  assert.match(teamPngName, /^team-role-lab-team-role-/);
+  const teamJsonRaw = readFileSync(join(downloadDir, teamJsonName), "utf8");
+  const teamJson = JSON.parse(teamJsonRaw);
   assert.equal(teamJson.type, "team-role");
+  assert.equal(teamJson.schema, "team-role-lab-result/team-role-v1");
+  assert.equal(teamJson.questionIds.length, 14);
+  assert.equal(Object.keys(teamJson.answers).length, 14);
+  assert.equal(teamJson.method.itemCount, 14);
   assert.equal(teamJson.matrix.length, 8);
-  assert.ok(teamJson.matrix.every((row) => row.byQuestion.length === 7));
+  assert.ok(teamJson.matrix.every((row) => row.byQuestion.length === 14));
+  assert.ok(teamJson.matrix.every((row) => row.byQuestion.reduce((sum, value) => sum + value, 0) === row.total));
+  assert.deepEqual(
+    teamJson.matrix.map((row) => ({ code: row.code, total: row.total, byQuestion: row.byQuestion })),
+    expectedTeamResult.matrix.map((row) => ({ code: row.code, total: row.total, byQuestion: row.byQuestion })),
+  );
+  const teamPngBytes = readFileSync(join(downloadDir, teamPngName));
+  assert.deepEqual([...teamPngBytes.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+  assert.equal(teamPngBytes.readUInt32BE(16), 1200);
+  assert.equal(teamPngBytes.readUInt32BE(20), 1700);
+  if (evidenceDir) {
+    copyFileSync(join(downloadDir, teamPngName), join(evidenceDir, "team-export-card.png"));
+    writeFileSync(join(evidenceDir, "team-export.json"), teamJsonRaw);
+  }
 
   await reload();
   await waitUntil("!document.getElementById('view-team-results').hidden && document.querySelectorAll('#team-matrix tbody tr').length === 8");
+  assert.equal(await evaluate(`localStorage.getItem(${JSON.stringify(TEAM_ROLE_STORAGE_KEY)})`), teamStorageCompleted);
   await clickSelectorByMouse("[data-type-switch=\"profile\"]");
   await waitUntil("!document.getElementById('view-intro').hidden");
   assert.equal(await evaluate("location.hash"), "#profile/intro");
+  assert.equal(await evaluate(`localStorage.getItem(${JSON.stringify(STORAGE_KEY)})`), null);
   await clickSelectorByMouse("#primary-action");
   await waitUntil("!document.getElementById('view-assessment').hidden");
   await clickOptionByMouse(4);
   await waitUntil("document.getElementById('question-position').textContent === '第 2 / 30 题'", 3000);
-  assert.equal(await evaluate("localStorage.getItem('team-role-lab:v3:team-role')"), teamStorageCompleted);
+  assert.equal(await evaluate(`localStorage.getItem(${JSON.stringify(TEAM_ROLE_STORAGE_KEY)})`), teamStorageCompleted);
+  assert.equal(await evaluate(`localStorage.getItem(${JSON.stringify(STORAGE_KEY)}) !== null`), true);
   await clickSelectorByMouse("[data-type-switch=\"team-role\"]");
   await waitUntil("!document.getElementById('view-team-results').hidden && document.querySelectorAll('#team-matrix tbody tr').length === 8");
   await evaluate("history.back()");
   await waitUntil("!document.getElementById('view-assessment').hidden && location.hash === '#profile/assessment'");
   await evaluate("history.forward()");
   await waitUntil("!document.getElementById('view-team-results').hidden && location.hash === '#team-role/results'");
-  assert.equal(await evaluate("localStorage.getItem('team-role-lab:v3:team-role')"), teamStorageCompleted);
+  assert.equal(await evaluate(`localStorage.getItem(${JSON.stringify(TEAM_ROLE_STORAGE_KEY)})`), teamStorageCompleted);
+
+  const teamRoleSummary = {
+    questionCount: TEAM_ROLE_QUESTIONS.length,
+    roleCount: TEAM_ROLES.length,
+    storageKey: TEAM_ROLE_STORAGE_KEY,
+    legacyKey: TEAM_ROLE_LEGACY_KEY,
+    legacyNotice: teamLegacyNotice.title,
+    radioInputsPerQuestion: teamInitial.radios,
+    rangeInputs: teamLayout1366.rangeCount,
+    matrixRows: teamMatrix.rows.length,
+    matrixColumns: teamMatrix.rows[0].cells.length,
+    expectedOrder: expectedTeamResult.matrix.map((row) => `${row.code}:${row.total}`),
+    viewportFit: {
+      "1366×768": teamLayout1366.scrollHeight <= teamLayout1366.innerHeight + 1,
+      "1280×720": teamLayout1280.scrollHeight <= teamLayout1280.innerHeight + 1,
+      "1440×705": teamLayout1440.scrollHeight <= teamLayout1440.innerHeight + 1,
+      "1024×768": {
+        scrollHeight: teamLayout1024.scrollHeight,
+        innerHeight: teamLayout1024.innerHeight,
+        minButtonWidth: teamLayout1024.minButtonWidth,
+        minButtonHeight: teamLayout1024.minButtonHeight,
+      },
+      "375×812": {
+        scrollWidth: teamLayout375.scrollWidth,
+        innerWidth: teamLayout375.innerWidth,
+        scrollHeight: teamLayout375.scrollHeight,
+        minButtonWidth: teamLayout375.minButtonWidth,
+        minButtonHeight: teamLayout375.minButtonHeight,
+      },
+    },
+    print: teamPrint,
+    exports: {
+      jsonFile: teamJsonName,
+      jsonBytes: teamJsonRaw.length,
+      pngFile: teamPngName,
+      pngBytes: teamPngBytes.length,
+      pngWidth: teamPngBytes.readUInt32BE(16),
+      pngHeight: teamPngBytes.readUInt32BE(20),
+    },
+  };
 
   const externalRequests = requests.filter((url) => {
     if (url.startsWith("data:") || url.startsWith("blob:")) return false;
@@ -1955,6 +2381,7 @@ try {
       legacyFallback: legacy.alertText,
       clearPreservedUnrelatedKey: cleared.other,
     },
+    teamRole: teamRoleSummary,
     network: {
       requestCount: requests.length,
       externalRequests,
@@ -1976,8 +2403,10 @@ try {
       "retake/clear cancellation preserves data; confirmed clear removes only app keys",
       "corrupt v2 and legacy v1 localStorage fall back safely without migration",
       "375×812 mobile: no horizontal overflow, natural vertical scroll, ≥44px controls, auto-advance and reduced-motion delay",
-      "team-role: explicit switch, strict per-question sum=10 rejection, focus relocation, isolated draft/result restore, history routing and typed JSON/PNG",
-      "team-role: 1366×768 and 1280×720 assessment one-screen fit, 375×812 no horizontal overflow, slider focus ring and matrix/interpretation visual evidence",
+      "team-role: 14 short original items across 7 themes ×2 rounds, 8 roles balanced per questionnaire, shuffled per-question role mapping, one-click 0–10 radio buttons replacing range sliders",
+      "team-role: strict per-question integer sum=10 rejection (<10 and >10), focus relocation to first invalid question, semantic radiogroup state, visible checked/focus-ring states and keyboard selection",
+      "team-role: v4 isolated storage, legacy 7-question v3 notice with retake guidance, isolated draft/result restore, history routing and typed 8×14 JSON/PNG export",
+      "team-role: 1366×768 / 1280×720 / 1440×705 one-screen assessment fit, 1024×768 natural scroll, 375×812 no horizontal overflow, 44px targets, sticky first matrix column and print without clipped columns",
       "zero external network requests and zero runtime/log errors",
     ],
   };

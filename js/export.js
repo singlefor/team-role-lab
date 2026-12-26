@@ -73,7 +73,7 @@ export function buildTeamRoleExportPayload(result, draft, now = new Date()) {
       itemCount: TEAM_ROLE_QUESTIONS.length,
       roleCount: TEAM_ROLES.length,
       pointsPerQuestion: 10,
-      scoring: "每题 8 个角色分配 0–10 整数分，总和必须为 10；按角色累计 7 题总分",
+      scoring: `每题 8 个角色点选 0–10 整数分，总和必须为 10；按角色累计 ${TEAM_ROLE_QUESTIONS.length} 题总分`,
       ordering: "总分降序，同分按固定角色顺序",
       disclaimer: TEAM_ROLE_DISCLAIMER,
     },
@@ -343,7 +343,7 @@ export function renderTeamRoleResultCardCanvas(result, draft, now = new Date()) 
   context.fillStyle = "#5d646b";
   context.font = '400 23px "PingFang SC", "Microsoft YaHei", sans-serif';
   context.fillText(
-    `类型：team-role · 7 道情境题 · 每题分配 10 分 · 生成于 ${now.toISOString().slice(0, 10)}`,
+    `类型：team-role · ${TEAM_ROLE_QUESTIONS.length} 道情境题 · 每题分配 10 分 · 生成于 ${now.toISOString().slice(0, 10)}`,
     62,
     192,
   );
@@ -355,34 +355,37 @@ export function renderTeamRoleResultCardCanvas(result, draft, now = new Date()) 
   context.lineWidth = 2;
   context.stroke();
   context.fillStyle = "#626970";
-  context.font = '700 19px "PingFang SC", "Microsoft YaHei", sans-serif';
-  context.fillText("总分降序 · Q1–Q7 为各题分数", 92, 286);
+  context.font = '700 17px "PingFang SC", "Microsoft YaHei", sans-serif';
+  context.fillText(`总分降序 · Q1–Q${TEAM_ROLE_QUESTIONS.length} 为各题分数`, 92, 286);
   context.textAlign = "right";
-  context.fillText("总分", 880, 286);
-  for (let index = 0; index < 7; index += 1) {
-    context.fillText(`Q${index + 1}`, 950 + index * 62, 286);
+  context.fillText("总分", 430, 286);
+  context.font = '700 15px "PingFang SC", "Microsoft YaHei", sans-serif';
+  context.textAlign = "center";
+  for (let index = 0; index < TEAM_ROLE_QUESTIONS.length; index += 1) {
+    context.fillText(`Q${index + 1}`, 480 + index * 44, 286);
   }
   context.textAlign = "left";
   result.matrix.forEach((row, index) => {
-    const y = 372 + index * 78;
+    const y = 376 + index * 77;
     if (index > 0) {
       context.strokeStyle = "rgba(24,28,32,.1)";
       context.beginPath();
-      context.moveTo(92, y - 46);
-      context.lineTo(1108, y - 46);
+      context.moveTo(92, y - 44);
+      context.lineTo(1108, y - 44);
       context.stroke();
     }
     context.fillStyle = "#181c20";
-    context.font = '800 25px "PingFang SC", "Microsoft YaHei", sans-serif';
+    context.font = '800 24px "PingFang SC", "Microsoft YaHei", sans-serif';
     context.fillText(`${index + 1}. ${row.code} ${row.name}`, 92, y);
     context.fillStyle = "#d94e32";
     context.font = '800 31px "Songti SC", "STSong", Georgia, serif';
     context.textAlign = "right";
-    context.fillText(String(row.total), 880, y);
+    context.fillText(String(row.total), 430, y);
     context.fillStyle = "#181c20";
-    context.font = '700 25px "PingFang SC", "Microsoft YaHei", sans-serif';
+    context.font = '700 21px "PingFang SC", "Microsoft YaHei", sans-serif';
+    context.textAlign = "center";
     row.byQuestion.forEach((score, scoreIndex) => {
-      context.fillText(String(score), 950 + scoreIndex * 62, y);
+      context.fillText(String(score), 480 + scoreIndex * 44, y);
     });
     context.textAlign = "left";
   });

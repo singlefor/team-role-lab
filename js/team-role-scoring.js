@@ -83,7 +83,7 @@ export function findFirstInvalidTeamRoleQuestionId(answers) {
 export function scoreTeamRole(answers) {
   const validation = validateTeamRoleAnswers(answers);
   if (!validation.valid) {
-    const error = new Error("团队角色答案未完成或分配合法，无法计分");
+    const error = new Error("团队角色答案未完成或分配不合法，无法计分");
     error.code = "INVALID_TEAM_ROLE_ANSWERS";
     error.validation = validation;
     throw error;
