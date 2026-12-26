@@ -4,6 +4,7 @@
 
 - 行为保全契约 v5 基线：`ced3eaf`（源码写入前独立提交）
 - 实现与测试提交：`4900a44`
+- 首轮文档/证据提交与 Pages 部署：`3c95afc`（顺带推送此前遗留的 `fed54ab` 多类型线上证据文档）
 - 当前产品规格：[`docs/planning/2026-12-27-team-role-lab-numeric-choice-spec.md`](../../planning/2026-12-27-team-role-lab-numeric-choice-spec.md)
 - 行为保全契约：[`docs/planning/behavior-contract-v5.md`](../../planning/behavior-contract-v5.md)
 
@@ -80,6 +81,13 @@ node "${CODEX_HOME:-$HOME/.codex}/skill-share/scripts/code_simplicity_gate.mjs" 
 - 1024×768：进入纵向自然滚动，按钮按 11 列满宽展开，无横向滚动条；左右安全留白 ≥20px。
 - 375×812：顶部进度文案与百分比分居两端，进度条满宽；每题 0–10 按钮按 6+5 两行排列，最小 46.7×44px，可点；页面无横向滚动。矩阵容器内横向滚动后首列角色保持可见。
 - 结果页与导出 PNG：16 列（角色 + 总分 + Q1–Q14）完整展示，无截断；同分 PL/ME 按固定角色顺序稳定排序；非官方/非诊断/不用于招聘绩效声明可见。
+
+## GitHub Pages 线上复核
+
+- 推送 `3c95afc` 后轮询 <https://singlefor.github.io/team-role-lab/>，确认首页从旧版（含“滑块/7 题”）更新为“14 道短情境题 / 7 个主题各两轮 / 数字点选”。
+- 在 <https://singlefor.github.io/team-role-lab/> 运行同一套 Chrome CDP E2E：**通过**，耗时 217.019 秒；136 个请求均属站点同源，**外部请求 0**、**运行时错误 0**、**浏览器错误日志 0**。完整机器报告见 [`online-e2e-report.json`](./online-e2e-report.json)。
+- 线上复核覆盖五维完整回归、旧版 7 题提示、0–10 数字单选与键盘/焦点环、不足/超出 10 分拒绝并定位、8×14 矩阵与行和/降序、刷新恢复、跨 type 隔离、历史前进后退、JSON/PNG 下载、打印展开、1366×768/1280×720/1440×705 单屏与 1024×768/375×812 自然滚动。
+- 本目录截图与 `team-export.json` 已替换为线上复测生成的最新文件，人工复核线上 1366×768 答题与矩阵、375×812 移动端截图，结果与本地一致。
 
 ## 已知局限
 
