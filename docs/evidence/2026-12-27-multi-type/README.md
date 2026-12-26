@@ -4,6 +4,7 @@
 
 - 行为契约基线：`e6eb088`（源码写入前独立提交）
 - 实现提交：`1adf9cd`
+- 首轮文档/证据提交与 Pages 部署：`04f0ffc`
 
 ## 复现命令
 
@@ -61,4 +62,8 @@ node "${CODEX_HOME:-$HOME/.codex}/skill-share/scripts/code_simplicity_gate.mjs" 
 - 首轮复核发现团队角色答题区继承了浏览器默认 `fieldset` 边框，并且入口大标题末尾出现孤字换行；两者已在最终截图中修正。
 - 移动端矩阵保留 Q1–Q7 七列并按页面自然纵向滚动，不裁切或隐藏得分；页面总宽始终等于视口宽。
 
-线上 GitHub Pages 复核结果在部署完成后另存为本目录的 `online-e2e-report.json`，并回填到规格状态与交付记录。
+## GitHub Pages 线上复核
+
+- 部署后轮询到线上标题与双 type DOM（含 `data-type-switch="team-role"`）更新，确认 Pages 已发布新版本。
+- 在 <https://singlefor.github.io/team-role-lab/> 运行同一套 Chrome CDP E2E：**通过**，耗时 42.754 秒；121 个请求均属站点同源，**外部请求 0**，**运行时错误 0**，**浏览器错误日志 0**。
+- 线上复核覆盖五维完整回归、团队角色严格 10 分拒绝/定位、8×7 矩阵、刷新恢复、跨 type 隔离、历史前进后退、JSON/PNG 下载、1366×768/1280×720 单屏和 375×812 移动端。完整机器报告见 [`online-e2e-report.json`](./online-e2e-report.json)。
