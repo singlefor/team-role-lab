@@ -1,6 +1,6 @@
 # 团队角色实验室多类型测评规格（v3 / multi-type）
 
-- 状态：待实现与验证
+- 状态：本地实现与验证完成，待 GitHub Pages 线上复测
 - 日期：2026-12-27
 - 替代关系：本规格扩展 [`2026-12-21-team-role-lab-v2-spec.md`](./2026-12-21-team-role-lab-v2-spec.md) 的产品边界；五维画像的全部 v2/v2.1 行为、自动跳题、一屏约束与安全留白继续有效。`2026-12-22-assessment-gutter-hotfix-spec.md` 继续作为布局验收依据。
 - 适用仓库：`singlefor/team-role-lab`

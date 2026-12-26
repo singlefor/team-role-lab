@@ -1,0 +1,274 @@
+{
+  "ok": true,
+  "chrome": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  "origin": "http://127.0.0.1:64146",
+  "baseUrl": "http://127.0.0.1:64146/",
+  "elapsedMs": 38394,
+  "model": {
+    "dimensions": [
+      {
+        "id": "curiosity",
+        "name": "好奇探索"
+      },
+      {
+        "id": "order",
+        "name": "条理执行"
+      },
+      {
+        "id": "connection",
+        "name": "协作联结"
+      },
+      {
+        "id": "stability",
+        "name": "情绪稳定"
+      },
+      {
+        "id": "reliability",
+        "name": "审慎可靠"
+      }
+    ],
+    "itemCount": 30,
+    "storageKey": "team-role-lab:v2",
+    "legacyKey": "team-role-lab:v1"
+  },
+  "autoAdvance": {
+    "normalDelayMs": 302.7,
+    "midFeedback": {
+      "afterMs": 122,
+      "position": "第 1 / 30 题",
+      "feedbackVisible": true,
+      "feedbackText": "已记录，即将进入下一题…"
+    },
+    "reducedDelayMs": 86.1
+  },
+  "expectedScores": [
+    {
+      "id": "connection",
+      "name": "协作联结",
+      "score": 92
+    },
+    {
+      "id": "reliability",
+      "name": "审慎可靠",
+      "score": 88
+    },
+    {
+      "id": "curiosity",
+      "name": "好奇探索",
+      "score": 71
+    },
+    {
+      "id": "stability",
+      "name": "情绪稳定",
+      "score": 71
+    },
+    {
+      "id": "order",
+      "name": "条理执行",
+      "score": 63
+    }
+  ],
+  "downloads": {
+    "jsonFile": "team-role-lab-profile-20261227-0236.json",
+    "jsonBytes": 2092,
+    "pngFile": "team-role-lab-profile-20261227-0236.png",
+    "pngBytes": 283069
+  },
+  "viewportChecks": [
+    {
+      "viewport": "1440×705",
+      "innerWidth": 1440,
+      "innerHeight": 705,
+      "itemsChecked": 30,
+      "promptStateFit": true,
+      "allItemsFit": true,
+      "maxScrollHeight": 705,
+      "maxScrollWidth": 1440,
+      "maxLegendHeight": 77.4,
+      "maxLegendItem": "reliability-2",
+      "minOptionHeight": 67.8,
+      "minButtonHeight": 44,
+      "minViewGutter": 90,
+      "maxGutterSymmetryDiff": 0,
+      "minElementSafeEdge": 28,
+      "focusRingsChecked": 62,
+      "gutterRule": {
+        "safeGutterPx": 20,
+        "symmetryTolerancePx": 2
+      }
+    },
+    {
+      "viewport": "1440×900",
+      "innerWidth": 1440,
+      "innerHeight": 900,
+      "itemsChecked": 30,
+      "promptStateFit": true,
+      "allItemsFit": true,
+      "maxScrollHeight": 900,
+      "maxScrollWidth": 1440,
+      "maxLegendHeight": 77.4,
+      "maxLegendItem": "reliability-2",
+      "minOptionHeight": 81,
+      "minButtonHeight": 44,
+      "minViewGutter": 90,
+      "maxGutterSymmetryDiff": 0,
+      "minElementSafeEdge": 28,
+      "focusRingsChecked": 62,
+      "gutterRule": {
+        "safeGutterPx": 20,
+        "symmetryTolerancePx": 2
+      }
+    },
+    {
+      "viewport": "1366×768",
+      "innerWidth": 1366,
+      "innerHeight": 768,
+      "itemsChecked": 30,
+      "promptStateFit": true,
+      "allItemsFit": true,
+      "maxScrollHeight": 768,
+      "maxScrollWidth": 1366,
+      "maxLegendHeight": 73.4,
+      "maxLegendItem": "reliability-2",
+      "minOptionHeight": 69.1,
+      "minButtonHeight": 44,
+      "minViewGutter": 53,
+      "maxGutterSymmetryDiff": 0,
+      "minElementSafeEdge": 28,
+      "focusRingsChecked": 62,
+      "gutterRule": {
+        "safeGutterPx": 20,
+        "symmetryTolerancePx": 2
+      }
+    },
+    {
+      "viewport": "1280×720",
+      "innerWidth": 1280,
+      "innerHeight": 720,
+      "itemsChecked": 30,
+      "promptStateFit": true,
+      "allItemsFit": true,
+      "maxScrollHeight": 720,
+      "maxScrollWidth": 1280,
+      "maxLegendHeight": 68.8,
+      "maxLegendItem": "reliability-2",
+      "minOptionHeight": 67.8,
+      "minButtonHeight": 44,
+      "minViewGutter": 28,
+      "maxGutterSymmetryDiff": 0,
+      "minElementSafeEdge": 28,
+      "focusRingsChecked": 62,
+      "gutterRule": {
+        "safeGutterPx": 20,
+        "symmetryTolerancePx": 2
+      }
+    },
+    {
+      "viewport": "1280×650",
+      "innerWidth": 1280,
+      "innerHeight": 650,
+      "itemsChecked": 30,
+      "promptStateFit": true,
+      "allItemsFit": true,
+      "maxScrollHeight": 650,
+      "maxScrollWidth": 1280,
+      "maxLegendHeight": 64,
+      "maxLegendItem": "reliability-2",
+      "minOptionHeight": 58,
+      "minButtonHeight": 44,
+      "minViewGutter": 28,
+      "maxGutterSymmetryDiff": 0,
+      "minElementSafeEdge": 28,
+      "focusRingsChecked": 62,
+      "gutterRule": {
+        "safeGutterPx": 20,
+        "symmetryTolerancePx": 2
+      }
+    }
+  ],
+  "mobile": {
+    "results": {
+      "width": 375,
+      "height": 812,
+      "scrollWidth": 375,
+      "scrollHeight": 7630,
+      "scrollable": true,
+      "footerReachable": true
+    },
+    "intro": {
+      "width": 375,
+      "height": 812,
+      "scrollWidth": 375,
+      "scrollHeight": 5665,
+      "scrollable": true
+    },
+    "assessment": {
+      "width": 375,
+      "height": 812,
+      "scrollWidth": 375,
+      "pageHeight": 1807,
+      "nextHeight": 48,
+      "footerReachable": true,
+      "autoAdvanceAnswers": {
+        "curiosity-1": 4,
+        "order-1": 2
+      }
+    }
+  },
+  "compatibility": {
+    "corruptFallback": "检测到一份损坏的本地草稿，已安全回退为空白状态。",
+    "legacyFallback": "检测到上一版九角色测评记录；题库和五维模型已更新，旧答案不会套用到新题目，请重新测评。",
+    "clearPreservedUnrelatedKey": "keep-me"
+  },
+  "network": {
+    "requestCount": 120,
+    "externalRequests": []
+  },
+  "screenshots": [
+    "/var/folders/ty/r479cycd2gl248dp91_p2wxw0000gn/T/team-role-lab-e2e-7Gj010/intro-desktop.png",
+    "/var/folders/ty/r479cycd2gl248dp91_p2wxw0000gn/T/team-role-lab-e2e-7Gj010/assessment-1440x705.png",
+    "/var/folders/ty/r479cycd2gl248dp91_p2wxw0000gn/T/team-role-lab-e2e-7Gj010/assessment-1440x705-focus.png",
+    "/var/folders/ty/r479cycd2gl248dp91_p2wxw0000gn/T/team-role-lab-e2e-7Gj010/assessment-1440x900.png",
+    "/var/folders/ty/r479cycd2gl248dp91_p2wxw0000gn/T/team-role-lab-e2e-7Gj010/assessment-1366x768.png",
+    "/var/folders/ty/r479cycd2gl248dp91_p2wxw0000gn/T/team-role-lab-e2e-7Gj010/assessment-1280x720.png",
+    "/var/folders/ty/r479cycd2gl248dp91_p2wxw0000gn/T/team-role-lab-e2e-7Gj010/assessment-1280x650.png",
+    "/var/folders/ty/r479cycd2gl248dp91_p2wxw0000gn/T/team-role-lab-e2e-7Gj010/results-desktop.png",
+    "/var/folders/ty/r479cycd2gl248dp91_p2wxw0000gn/T/team-role-lab-e2e-7Gj010/results-mobile.png",
+    "/var/folders/ty/r479cycd2gl248dp91_p2wxw0000gn/T/team-role-lab-e2e-7Gj010/intro-mobile.png",
+    "/var/folders/ty/r479cycd2gl248dp91_p2wxw0000gn/T/team-role-lab-e2e-7Gj010/assessment-mobile.png",
+    "/var/folders/ty/r479cycd2gl248dp91_p2wxw0000gn/T/team-role-lab-e2e-7Gj010/team-intro-1366x768.png",
+    "/var/folders/ty/r479cycd2gl248dp91_p2wxw0000gn/T/team-role-lab-e2e-7Gj010/team-intro-375x812.png",
+    "/var/folders/ty/r479cycd2gl248dp91_p2wxw0000gn/T/team-role-lab-e2e-7Gj010/team-assessment-1366x768.png",
+    "/var/folders/ty/r479cycd2gl248dp91_p2wxw0000gn/T/team-role-lab-e2e-7Gj010/team-assessment-1366x768-focus.png",
+    "/var/folders/ty/r479cycd2gl248dp91_p2wxw0000gn/T/team-role-lab-e2e-7Gj010/team-assessment-1280x720.png",
+    "/var/folders/ty/r479cycd2gl248dp91_p2wxw0000gn/T/team-role-lab-e2e-7Gj010/team-assessment-375x812.png",
+    "/var/folders/ty/r479cycd2gl248dp91_p2wxw0000gn/T/team-role-lab-e2e-7Gj010/team-questions-375x812.png",
+    "/var/folders/ty/r479cycd2gl248dp91_p2wxw0000gn/T/team-role-lab-e2e-7Gj010/team-results-1366x768.png",
+    "/var/folders/ty/r479cycd2gl248dp91_p2wxw0000gn/T/team-role-lab-e2e-7Gj010/team-matrix-1366x768.png",
+    "/var/folders/ty/r479cycd2gl248dp91_p2wxw0000gn/T/team-role-lab-e2e-7Gj010/team-interpretation-1366x768.png",
+    "/var/folders/ty/r479cycd2gl248dp91_p2wxw0000gn/T/team-role-lab-e2e-7Gj010/team-results-1440x705.png",
+    "/var/folders/ty/r479cycd2gl248dp91_p2wxw0000gn/T/team-role-lab-e2e-7Gj010/team-results-375x812.png",
+    "/var/folders/ty/r479cycd2gl248dp91_p2wxw0000gn/T/team-role-lab-e2e-7Gj010/team-matrix-375x812.png",
+    "/var/folders/ty/r479cycd2gl248dp91_p2wxw0000gn/T/team-role-lab-e2e-7Gj010/team-interpretation-375x812.png"
+  ],
+  "checks": [
+    "intro metadata, five neutral dimensions, science boundary and zero external resources",
+    "empty submission rejected and first radio focused",
+    "last question never auto-submits; incomplete submit relocates to first unanswered",
+    "mouse change auto-advance with visible ~300ms feedback, legend focus and saved progress",
+    "keyboard Space change auto-advance",
+    "manual previous cancels pending advance; rapid re-selection advances once",
+    "editing an answered question still auto-advances and updates storage",
+    "mid-flow reload restores draft, answers and current index",
+    "1440×705 / 1440×900 / 1366×768 / 1280×720 / 1280×650: all 30 items and completion prompt fit one screen, controls within viewport and hit-testable",
+    "desktop safe gutter: key elements and focus rings keep ≥20px from viewport edges, assessment container centered within 2px, no flush/clipped edges",
+    "neutral five-dimension result page, radar SVG, full score table and required disclaimers",
+    "JSON v2 and Canvas PNG downloads valid; print styles keep results",
+    "retake/clear cancellation preserves data; confirmed clear removes only app keys",
+    "corrupt v2 and legacy v1 localStorage fall back safely without migration",
+    "375×812 mobile: no horizontal overflow, natural vertical scroll, ≥44px controls, auto-advance and reduced-motion delay",
+    "team-role: explicit switch, strict per-question sum=10 rejection, focus relocation, isolated draft/result restore, history routing and typed JSON/PNG",
+    "team-role: 1366×768 and 1280×720 assessment one-screen fit, 375×812 no horizontal overflow, slider focus ring and matrix/interpretation visual evidence",
+    "zero external network requests and zero runtime/log errors"
+  ]
+}
